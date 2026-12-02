@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#1c302e" />
+    <title>Palma Drive — свободная езда</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d4640'/%3E%3Cpath d='m7 23 7-15h5l-7 15zm9 0 7-15h3l-7 15z' fill='%23ffc17a'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="view" aria-label="Город и автомобиль"></canvas>
+      <header class="top">
+        <div class="brand">
+          <span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div>
+            <h1>Palma Drive</h1>
+            <p>Свободная езда</p>
+          </div>
+        </div>
+        <button id="pause" type="button" class="pause" aria-label="Пауза">
+          <span class="pause-icon" aria-hidden="true"></span><span>Пауза</span
+          ><kbd>Esc</kbd>
+        </button>
+      </header>
+      <section class="location" aria-label="Местоположение">
+        <div class="map-frame">
+          <canvas id="map" aria-label="Карта района"></canvas
+          ><span class="north">С</span>
+        </div>
+        <div class="street">
+          <i></i><span id="street">Пальмовый бульвар</span>
+        </div>
+      </section>
+      <aside class="keys" aria-label="Управление">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Езда</span
+        ><span><kbd>Space</kbd> Ручник</span><span><kbd>R</kbd> На старт</span>
+      </aside>
+      <section class="instruments" aria-label="Приборы">
+        <div class="speed-row">
+          <span id="speed">0</span><span class="units">км/ч</span>
+        </div>
+        <div class="ticks" aria-hidden="true"></div>
+        <div class="gear-row">
+          <span id="gear">N</span><span id="drive-state">Стоянка</span>
+        </div>
+      </section>
+      <div id="overlay">
+        <div class="dialog">
+          <h2 id="dialog-title">Загрузка города…</h2>
+          <p id="dialog-text"></p>
+          <button id="resume" type="button" hidden>Продолжить заезд</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
