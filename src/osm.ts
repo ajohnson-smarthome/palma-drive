@@ -92,6 +92,7 @@ export function initialPosition(
 }
 
 export interface CityIndex {
+  vergeTrees?: Record<string, XZ[]>
   center: XZ
   boundary: Rings[]
   streets: { name: string; points: XZ[]; type?: string }[]

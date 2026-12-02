@@ -15,6 +15,8 @@ import os
 from pathlib import Path
 import re
 
+from verge_trees import verge_trees
+
 import numpy as np
 import osmium
 import shapely
@@ -504,6 +506,7 @@ def build(pbf, boundary, output, source, workers):
                  stats=stats, source=source, boundaryRelation=BOUNDARY_ID,
                  extractSHA256=digest(pbf), boundarySHA256=digest(boundary),
                  attribution="© OpenStreetMap contributors", license="https://opendatacommons.org/licenses/odbl/1-0/")
+    index["vergeTrees"] = verge_trees(output, index["tiles"], TILE)
     tmp = output / "index.tmp"
     tmp.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n")
     tmp.replace(output / "index.json")

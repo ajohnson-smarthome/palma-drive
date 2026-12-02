@@ -99,6 +99,7 @@ export class CityStream {
       data,
       this.materials,
       this.index.tileSize,
+      this.index.vergeTrees?.[key],
     )
     this.scene.add(tile.group)
     const water = data.surfaces

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { addTreeCrowns } from './trees'
 import RAPIER from '@dimforge/rapier3d-compat'
 import {
   nearestStreet,
@@ -359,12 +360,11 @@ function addStreetFurniture(
   const rng = seeded(883)
   const shapes = {
     trunk: new THREE.CylinderGeometry(0.67, 1, 1, 7),
-    leaf: new THREE.IcosahedronGeometry(1, 0),
     box: new THREE.BoxGeometry(),
   }
   type Shape = keyof typeof shapes
   const items: Record<Shape, { matrix: THREE.Matrix4; color: THREE.Color }[]> =
-    { trunk: [], leaf: [], box: [] }
+    { trunk: [], box: [] }
   const dummy = new THREE.Object3D()
   function instance(
     shape: Shape,
@@ -387,33 +387,9 @@ function addStreetFurniture(
     })
   }
   for (const [x, z] of district.trees) {
-    const h = 5 + rng() * 5,
-      r = 1.5 + rng() * 1.2,
-      shade = Math.floor(rng() * 4)
-    const greens = ['#81955f', '#66855c', '#92a26c', '#748d61']
-    instance('trunk', '#7c7460', x, h * 0.32, z, 0.19, h * 0.64, 0.19)
-    instance(
-      'leaf',
-      greens[shade],
-      x,
-      h * 0.73,
-      z,
-      r,
-      h * 0.37,
-      r * 0.9,
-      rng() * 6,
-    )
-    instance(
-      'leaf',
-      greens[(shade + 1) % 4],
-      x + r * 0.45,
-      h * 0.69,
-      z + r * 0.26,
-      r * 0.69,
-      h * 0.26,
-      r * 0.78,
-      rng() * 6,
-    )
+    const h = 5 + rng() * 5
+    // Preserve the sequence used for the imported trunk colliders.
+    for (let i = 0; i < 4; i++) rng()
     world.createCollider(
       RAPIER.ColliderDesc.cylinder(h * 0.3, 0.16).setTranslation(x, h * 0.3, z),
       body,
@@ -465,17 +441,11 @@ function addStreetFurniture(
           -angle,
         )
       } else {
-        instance(
-          'box',
-          '#788078',
-          px + dz * 0.41,
-          h,
-          pz - dx * 0.41,
-          0.15,
-          0.17,
-          0.98,
-          -angle,
-        )
+        const side = (px-x)*dz - (pz-z)*dx > 0 ? -1 : 1
+        instance('box','#667271',px+side*dz*0.78,h,pz-side*dx*0.78,0.095,0.10,1.62,-angle)
+        const fx = px+side*dz*1.57, fz = pz-side*dx*1.57
+        instance('box','#495455',fx,h-0.025,fz,0.32,0.13,0.65,-angle)
+        instance('box','#dedfce',fx,h-0.103,fz,0.25,0.04,0.51,-angle)
       }
       world.createCollider(
         RAPIER.ColliderDesc.cylinder(h / 2, 0.09).setTranslation(px, h / 2, pz),
@@ -536,6 +506,7 @@ export function cityMaterials() {
   return {
     grain: grainTexture(),
     surfaces: new Map(['asphalt','paving','gravel','lawn'].map(k => [k, surfaceTexture(k)])),
+    trees: surfaceTexture('trees'),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
     panel: surfaceTexture('facade-panel'),
     brick: surfaceTexture('facade-brick'),
@@ -548,6 +519,7 @@ export function buildTile(
   district: District,
   textures: ReturnType<typeof cityMaterials>,
   tileSize: number,
+  vergeTrees: XZ[] = [],
 ) {
   const scene = new THREE.Group()
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
@@ -627,6 +599,7 @@ export function buildTile(
     for (const key of ['panel', 'brick', 'utility'] as const)
       walls[key].finish(scene, textures[key], true)
     addressTexture = addEntrancesAndNumbers(scene, district)
+    addTreeCrowns(scene, [...district.trees,...vergeTrees], textures.trees)
     addStreetFurniture(scene, world, district, body, tileSize)
     return { group: scene, dispose }
   } catch (error) {
