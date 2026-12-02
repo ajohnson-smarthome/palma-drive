@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import type { Vehicle } from './vehicle'
 
 export class ChaseCamera {
-  readonly view = new THREE.PerspectiveCamera(61, 1, 0.12, 580)
+  readonly view = new THREE.PerspectiveCamera(58, 1, 0.12, 580)
   private yaw = 0
   private distance = 8.4
   private pivot = new THREE.Vector3()
@@ -30,7 +30,7 @@ export class ChaseCamera {
     this.pivot.copy(pos)
     this.pivot.y += 0.85
     this.direction
-      .set(-dx, 0.345 + Math.min(speed, 40) * 0.0013, -dz)
+      .set(-dx, 0.26 + Math.min(speed, 40) * 0.0019, -dz)
       .normalize()
     const wanted = 8.15 + Math.min(speed, 40) * 0.046
     Object.assign(this.ray.origin, this.pivot)

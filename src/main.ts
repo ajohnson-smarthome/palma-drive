@@ -6,6 +6,7 @@ import { createCity, spawn as coastalSpawn, streetName } from './city'
 import { initialPosition, containsPoint } from './osm'
 import { CityStream, loadIndex } from './cityStream'
 import { createNavigation } from './navigation'
+import { carReflections } from './carReflections'
 import { createSedan } from './car'
 import { addScenery } from './sky'
 import { makeMap } from './map'
@@ -57,8 +58,9 @@ async function start() {
     : { ...coastalSpawn, heading: 0 }
   const car = new Vehicle(world, spawn, spawn.heading),
     sedan = createSedan()
-  scene.add(sedan.root)
+  scene.add(sedan.root, sedan.contact)
   const camera = new ChaseCamera()
+  const reflectCity = carReflections(renderer, scene, sedan.root, sedan.finishes)
   let previousSafe = { ...spawn },
     latestSafe = { ...spawn }
   let mapNotice = '',
@@ -297,6 +299,7 @@ async function start() {
     sedan.sync(car)
     sedan.root.position.lerp(oldPosition, 1 - alpha)
     sedan.root.quaternion.slerp(oldRotation, 1 - alpha)
+    sedan.groundShadow()
     const pos = sedan.root.position
     camera.update(world, car, pos, delta, snap)
     snap = false
@@ -331,6 +334,7 @@ async function start() {
       lastHUD = time
     }
     renderer.render(scene, camera.view)
+    reflectCity()
   }
   requestAnimationFrame(frame)
 }

@@ -11,11 +11,16 @@ import {
 } from './osm'
 
 const groundTypes: Record<string, [string, string, number]> = {
-  asphalt: ['asphalt', '#babec2', 5], service: ['asphalt', '#c8c7c4', 4],
-  parking: ['asphalt', '#d3d1cb', 5], gravel: ['gravel', '#d6d0bd', 2.4],
-  footpath: ['paving', '#e1dfd8', 2.7], yard: ['lawn', '#cbcfac', 6.5],
-  grass: ['lawn', '#c5d6a6', 6.5], wood: ['lawn', '#9fad90', 6.5],
-  pitch: ['lawn', '#a4c9a0', 6.5], water: ['water', '#47747c', 1],
+  asphalt: ['asphalt', '#babec2', 5],
+  service: ['asphalt', '#c8c7c4', 4],
+  parking: ['asphalt', '#d3d1cb', 5],
+  gravel: ['gravel', '#d6d0bd', 2.4],
+  footpath: ['paving', '#e1dfd8', 2.7],
+  yard: ['lawn', '#cbcfac', 6.5],
+  grass: ['lawn', '#c5d6a6', 6.5],
+  wood: ['lawn', '#9fad90', 6.5],
+  pitch: ['lawn', '#a4c9a0', 6.5],
+  water: ['water', '#47747c', 1],
 }
 function surfaceTexture(name: string, normal = false) {
   const map = new THREE.TextureLoader().load('./art/' + name + '.webp')
@@ -47,7 +52,12 @@ class Triangles {
       ...(tex ?? [a[0] / 6, a[2] / 6, b[0] / 6, b[2] / 6, c[0] / 6, c[2] / 6]),
     )
   }
-  finish(scene: THREE.Object3D, texture?: THREE.Texture, cast = false, options: THREE.MeshStandardMaterialParameters = {}) {
+  finish(
+    scene: THREE.Object3D,
+    texture?: THREE.Texture,
+    cast = false,
+    options: THREE.MeshStandardMaterialParameters = {},
+  ) {
     if (!this.positions.length) return
     const geo = new THREE.BufferGeometry()
     geo.setAttribute(
@@ -126,19 +136,34 @@ function buildingGeometry(
     indices.push(n + a, n + c, n + d, a, d, c)
     if (base > 0) roofs.triangle(lower[a], lower[d], lower[c], roof)
   }
-  if (base === 0 && rings.length === 1 && n === 4 && top <= 9 &&
-    ['house','detached','semidetached_house','yes'].includes(b.kind)) {
-    const lens = points.map(([x,z],i) => Math.hypot(x-points[(i+1)%4][0],z-points[(i+1)%4][1]))
-    const i = lens[0]+lens[2] < lens[1]+lens[3] ? 0 : 1
-    if (Math.min(lens[i], lens[i+2]) > 3 && Math.max(...lens) < 30) {
-      const eave = (j: number) => upper[(i+j)%4]
-      const rise = Math.min(2.8,(lens[i]+lens[i+2])*0.13)
-      const ridge = (a: number[], b: number[]) => [(a[0]+b[0])/2,top+rise,(a[2]+b[2])/2]
-      const front = ridge(eave(0),eave(1)), back = ridge(eave(2),eave(3))
-      const cover = new THREE.Color(['#73534a','#666d6b','#855b48'][b.id%3])
-      roofs.triangle(eave(0),front,eave(1),wall); roofs.triangle(eave(2),back,eave(3),wall)
-      roofs.triangle(eave(1),front,back,cover); roofs.triangle(eave(1),back,eave(2),cover)
-      roofs.triangle(eave(3),back,front,cover); roofs.triangle(eave(3),front,eave(0),cover)
+  if (
+    base === 0 &&
+    rings.length === 1 &&
+    n === 4 &&
+    top <= 9 &&
+    ['house', 'detached', 'semidetached_house', 'yes'].includes(b.kind)
+  ) {
+    const lens = points.map(([x, z], i) =>
+      Math.hypot(x - points[(i + 1) % 4][0], z - points[(i + 1) % 4][1]),
+    )
+    const i = lens[0] + lens[2] < lens[1] + lens[3] ? 0 : 1
+    if (Math.min(lens[i], lens[i + 2]) > 3 && Math.max(...lens) < 30) {
+      const eave = (j: number) => upper[(i + j) % 4]
+      const rise = Math.min(2.8, (lens[i] + lens[i + 2]) * 0.13)
+      const ridge = (a: number[], b: number[]) => [
+        (a[0] + b[0]) / 2,
+        top + rise,
+        (a[2] + b[2]) / 2,
+      ]
+      const front = ridge(eave(0), eave(1)),
+        back = ridge(eave(2), eave(3))
+      const cover = new THREE.Color(['#73534a', '#666d6b', '#855b48'][b.id % 3])
+      roofs.triangle(eave(0), front, eave(1), wall)
+      roofs.triangle(eave(2), back, eave(3), wall)
+      roofs.triangle(eave(1), front, back, cover)
+      roofs.triangle(eave(1), back, eave(2), cover)
+      roofs.triangle(eave(3), back, front, cover)
+      roofs.triangle(eave(3), front, eave(0), cover)
     }
   }
   let start = 0
@@ -157,10 +182,26 @@ function buildingGeometry(
       const floors = Math.max(1, Math.round((b.levels ?? top / 3) - base / 3))
       const uvTop = base === 0 ? floors : (top - base) / 3
       const material = b.kind === 'roof' ? roofs : walls
-      const u = ((b.id + i) % 4) / 4, v = (b.id % 3) / 3
-      const u1 = u + bays / 4, v1 = v + uvTop / 3
-      material.triangle(lower[a], upper[a], upper[d], wall, [u,v,u,v1,u1,v1])
-      material.triangle(lower[a], upper[d], lower[d], wall, [u,v,u1,v1,u1,v])
+      const u = ((b.id + i) % 4) / 4,
+        v = (b.id % 3) / 3
+      const u1 = u + bays / 4,
+        v1 = v + uvTop / 3
+      material.triangle(lower[a], upper[a], upper[d], wall, [
+        u,
+        v,
+        u,
+        v1,
+        u1,
+        v1,
+      ])
+      material.triangle(lower[a], upper[d], lower[d], wall, [
+        u,
+        v,
+        u1,
+        v1,
+        u1,
+        v,
+      ])
       // Render the base course and the coping just outside the structural surface.
       const length = Math.hypot(dx, dz)
       const nx = dz / length,
@@ -183,25 +224,49 @@ function buildingGeometry(
         band(top - 0.18, 0.18, new THREE.Color('#c4c3b7'))
       }
       // Cantilevered balconies break up the long elevations of apartment blocks.
-      if (ringNumber === 0 && base === 0 && floors >= 4 && bays >= 4 &&
-        (b.kind === 'apartments' || b.kind === 'residential' || b.kind === 'yes')) {
+      if (
+        ringNumber === 0 &&
+        base === 0 &&
+        floors >= 4 &&
+        bays >= 4 &&
+        (b.kind === 'apartments' ||
+          b.kind === 'residential' ||
+          b.kind === 'yes')
+      ) {
         const slab = new THREE.Color('#a8a398')
-        const parapet = new THREE.Color(['#b0a89b','#a7b9ad','#baac9b'][b.id % 3])
-        const vertex = (s: number, out: number, y: number) =>
-          [points[a][0] + dx * s + nx * out, y, points[a][1] + dz * s + nz * out]
-        const quad = (p: number[], q: number[], r: number[], t: number[], tint: THREE.Color) => {
-          roofs.triangle(p,q,r,tint); roofs.triangle(p,r,t,tint)
+        const parapet = new THREE.Color(
+          ['#b0a89b', '#a7b9ad', '#baac9b'][b.id % 3],
+        )
+        const vertex = (s: number, out: number, y: number) => [
+          points[a][0] + dx * s + nx * out,
+          y,
+          points[a][1] + dz * s + nz * out,
+        ]
+        const quad = (
+          p: number[],
+          q: number[],
+          r: number[],
+          t: number[],
+          tint: THREE.Color,
+        ) => {
+          roofs.triangle(p, q, r, tint)
+          roofs.triangle(p, r, t, tint)
         }
-        for (let bay = 1 + b.id % 2; bay < bays - 1; bay += 4) {
-          const left = (bay + 0.10) / bays, right = (bay + 0.91) / bays
+        for (let bay = 1 + (b.id % 2); bay < bays - 1; bay += 4) {
+          const left = (bay + 0.1) / bays,
+            right = (bay + 0.91) / bays
           for (let floor = 1; floor < Math.min(floors, 14); floor++) {
-            const y = floor * top / floors + 0.04
-            const l = vertex(left,0.02,y), r = vertex(right,0.02,y)
-            const f = vertex(left,0.94,y), g = vertex(right,0.94,y)
-            const ft = vertex(left,0.94,y+0.91), gt = vertex(right,0.94,y+0.91)
-            quad(l,r,g,f,slab); quad(f,g,gt,ft,parapet)
-            quad(l,f,ft,vertex(left,0.02,y+0.91),parapet)
-            quad(g,r,vertex(right,0.02,y+0.91),gt,parapet)
+            const y = (floor * top) / floors + 0.04
+            const l = vertex(left, 0.02, y),
+              r = vertex(right, 0.02, y)
+            const f = vertex(left, 0.94, y),
+              g = vertex(right, 0.94, y)
+            const ft = vertex(left, 0.94, y + 0.91),
+              gt = vertex(right, 0.94, y + 0.91)
+            quad(l, r, g, f, slab)
+            quad(f, g, gt, ft, parapet)
+            quad(l, f, ft, vertex(left, 0.02, y + 0.91), parapet)
+            quad(g, r, vertex(right, 0.02, y + 0.91), gt, parapet)
           }
         }
       }
@@ -441,11 +506,22 @@ function addStreetFurniture(
           -angle,
         )
       } else {
-        const side = (px-x)*dz - (pz-z)*dx > 0 ? -1 : 1
-        instance('box','#667271',px+side*dz*0.78,h,pz-side*dx*0.78,0.095,0.10,1.62,-angle)
-        const fx = px+side*dz*1.57, fz = pz-side*dx*1.57
-        instance('box','#495455',fx,h-0.025,fz,0.32,0.13,0.65,-angle)
-        instance('box','#dedfce',fx,h-0.103,fz,0.25,0.04,0.51,-angle)
+        const side = (px - x) * dz - (pz - z) * dx > 0 ? -1 : 1
+        instance(
+          'box',
+          '#667271',
+          px + side * dz * 0.78,
+          h,
+          pz - side * dx * 0.78,
+          0.095,
+          0.1,
+          1.62,
+          -angle,
+        )
+        const fx = px + side * dz * 1.57,
+          fz = pz - side * dx * 1.57
+        instance('box', '#495455', fx, h - 0.025, fz, 0.32, 0.13, 0.65, -angle)
+        instance('box', '#dedfce', fx, h - 0.103, fz, 0.25, 0.04, 0.51, -angle)
       }
       world.createCollider(
         RAPIER.ColliderDesc.cylinder(h / 2, 0.09).setTranslation(px, h / 2, pz),
@@ -478,34 +554,59 @@ function curbGeometry(district: District, mesh: Triangles) {
     const f = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
     return f ? a + '|' + b : b + '|' + a
   }
-  const top = new THREE.Color('#aea99e'), side = new THREE.Color('#77766f')
-  for (const surface of district.surfaces.filter(s => s.kind === 'asphalt'))
-    for (const rings of surface.polygons) for (const ring of rings)
-      ring.forEach((a, i) => roadEdges.add(edgeKey(a, ring[(i + 1) % ring.length])))
-  for (const surface of district.surfaces.filter(s => ['grass','yard','footpath'].includes(s.kind)))
-    for (const rings of surface.polygons) for (const ring of rings)
-      ring.forEach((a, i) => {
-        const b = ring[(i + 1) % ring.length]
-        if (!roadEdges.has(edgeKey(a,b))) return
-        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx,dz)
-        if (len < 0.15) return
-        const nx = -dz / len * 0.085, nz = dx / len * 0.085
-        const point = (p: XZ, sign: number, y: number) => [p[0]+sign*nx,y,p[1]+sign*nz]
-        const l = point(a,1,0.095), r = point(a,-1,0.095)
-        const ll = point(b,1,0.095), rr = point(b,-1,0.095)
-        mesh.triangle(l,ll,r,top); mesh.triangle(r,ll,rr,top)
-        for (const sign of [1,-1]) {
-          const u = point(a,sign,0.095), v = point(b,sign,0.095)
-          const low = point(a,sign,0.001), end = point(b,sign,0.001)
-          mesh.triangle(u,v,low,side); mesh.triangle(low,v,end,side)
-        }
-      })
+  const top = new THREE.Color('#aea99e'),
+    side = new THREE.Color('#77766f')
+  for (const surface of district.surfaces.filter((s) => s.kind === 'asphalt'))
+    for (const rings of surface.polygons)
+      for (const ring of rings)
+        ring.forEach((a, i) =>
+          roadEdges.add(edgeKey(a, ring[(i + 1) % ring.length])),
+        )
+  for (const surface of district.surfaces.filter((s) =>
+    ['grass', 'yard', 'footpath'].includes(s.kind),
+  ))
+    for (const rings of surface.polygons)
+      for (const ring of rings)
+        ring.forEach((a, i) => {
+          const b = ring[(i + 1) % ring.length]
+          if (!roadEdges.has(edgeKey(a, b))) return
+          const dx = b[0] - a[0],
+            dz = b[1] - a[1],
+            len = Math.hypot(dx, dz)
+          if (len < 0.15) return
+          const nx = (-dz / len) * 0.085,
+            nz = (dx / len) * 0.085
+          const point = (p: XZ, sign: number, y: number) => [
+            p[0] + sign * nx,
+            y,
+            p[1] + sign * nz,
+          ]
+          const l = point(a, 1, 0.095),
+            r = point(a, -1, 0.095)
+          const ll = point(b, 1, 0.095),
+            rr = point(b, -1, 0.095)
+          mesh.triangle(l, ll, r, top)
+          mesh.triangle(r, ll, rr, top)
+          for (const sign of [1, -1]) {
+            const u = point(a, sign, 0.095),
+              v = point(b, sign, 0.095)
+            const low = point(a, sign, 0.001),
+              end = point(b, sign, 0.001)
+            mesh.triangle(u, v, low, side)
+            mesh.triangle(low, v, end, side)
+          }
+        })
 }
 
 export function cityMaterials() {
   return {
     grain: grainTexture(),
-    surfaces: new Map(['asphalt','paving','gravel','lawn'].map(k => [k, surfaceTexture(k)])),
+    surfaces: new Map(
+      ['asphalt', 'paving', 'gravel', 'lawn'].map((k) => [
+        k,
+        surfaceTexture(k),
+      ]),
+    ),
     trees: surfaceTexture('trees'),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
     panel: surfaceTexture('facade-panel'),
@@ -556,15 +657,26 @@ export function buildTile(
         const points = polygon.flat().map(([x, z]) => [x, 0, z])
         for (const [a, b, c] of triangulate(polygon)) {
           const vertices = [points[a], points[c], points[b]]
-          ground.triangle(vertices[0], vertices[1], vertices[2], color,
-            vertices.flatMap(v => [v[0] / meters, v[2] / meters]))
+          ground.triangle(
+            vertices[0],
+            vertices[1],
+            vertices[2],
+            color,
+            vertices.flatMap((v) => [v[0] / meters, v[2] / meters]),
+          )
         }
       }
     }
     for (const [key, ground] of surfaces) {
-      const options = key === 'asphalt'
-        ? { normalMap: textures.asphaltNormal, normalScale: new THREE.Vector2(0.32, 0.32) }
-        : key === 'water' ? { roughness: 0.17, metalness: 0.32 } : {}
+      const options =
+        key === 'asphalt'
+          ? {
+              normalMap: textures.asphaltNormal,
+              normalScale: new THREE.Vector2(0.32, 0.32),
+            }
+          : key === 'water'
+            ? { roughness: 0.17, metalness: 0.32 }
+            : {}
       ground.finish(scene, textures.surfaces.get(key), false, options)
     }
     curbGeometry(district, curbs)
@@ -599,7 +711,7 @@ export function buildTile(
     for (const key of ['panel', 'brick', 'utility'] as const)
       walls[key].finish(scene, textures[key], true)
     addressTexture = addEntrancesAndNumbers(scene, district)
-    addTreeCrowns(scene, [...district.trees,...vergeTrees], textures.trees)
+    addTreeCrowns(scene, [...district.trees, ...vergeTrees], textures.trees)
     addStreetFurniture(scene, world, district, body, tileSize)
     return { group: scene, dispose }
   } catch (error) {

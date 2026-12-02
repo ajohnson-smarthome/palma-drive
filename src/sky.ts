@@ -16,7 +16,12 @@ export async function addScenery(scene: THREE.Scene, coastal: boolean) {
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, {
-    left: -65, right: 65, top: 65, bottom: -65, near: 1, far: 230,
+    left: -65,
+    right: 65,
+    top: 65,
+    bottom: -65,
+    near: 1,
+    far: 230,
   })
   sun.shadow.normalBias = 0.035
   sun.shadow.bias = -0.00016
@@ -30,7 +35,8 @@ export async function addScenery(scene: THREE.Scene, coastal: boolean) {
   const texel = 130 / sun.shadow.mapSize.x
   return function follow(x: number, z: number) {
     target.set(x, 0, z)
-    const u = target.dot(across), v = target.dot(up)
+    const u = target.dot(across),
+      v = target.dot(up)
     target.addScaledVector(across, Math.round(u / texel) * texel - u)
     target.addScaledVector(up, Math.round(v / texel) * texel - v)
     sun.target.position.copy(target)
