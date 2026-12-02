@@ -9,17 +9,19 @@ import {
   type XZ,
 } from './osm'
 
-const groundColors: Record<string, string> = {
-  asphalt: '#56595c',
-  service: '#636365',
-  gravel: '#a59a86',
-  footpath: '#b2a99c',
-  parking: '#777979',
-  pitch: '#69946a',
-  water: '#669da4',
-  wood: '#819762',
-  grass: '#9aaa75',
-  yard: '#b1b294',
+const groundTypes: Record<string, [string, string, number]> = {
+  asphalt: ['asphalt', '#babec2', 5], service: ['asphalt', '#c8c7c4', 4],
+  parking: ['asphalt', '#d3d1cb', 5], gravel: ['gravel', '#d6d0bd', 2.4],
+  footpath: ['paving', '#e1dfd8', 2.7], yard: ['lawn', '#cbcfac', 6.5],
+  grass: ['lawn', '#c5d6a6', 6.5], wood: ['lawn', '#9fad90', 6.5],
+  pitch: ['lawn', '#a4c9a0', 6.5], water: ['water', '#47747c', 1],
+}
+function surfaceTexture(name: string, normal = false) {
+  const map = new THREE.TextureLoader().load('./art/' + name + '.webp')
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.anisotropy = 8
+  if (!normal) map.colorSpace = THREE.SRGBColorSpace
+  return map
 }
 function triangulate(rings: Rings) {
   const contours = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)))
@@ -44,7 +46,7 @@ class Triangles {
       ...(tex ?? [a[0] / 6, a[2] / 6, b[0] / 6, b[2] / 6, c[0] / 6, c[2] / 6]),
     )
   }
-  finish(scene: THREE.Object3D, texture?: THREE.Texture, cast = false) {
+  finish(scene: THREE.Object3D, texture?: THREE.Texture, cast = false, options: THREE.MeshStandardMaterialParameters = {}) {
     if (!this.positions.length) return
     const geo = new THREE.BufferGeometry()
     geo.setAttribute(
@@ -59,6 +61,7 @@ class Triangles {
       map: texture ?? null,
       roughness: 0.92,
       side: THREE.DoubleSide,
+      ...options,
     })
     const mesh = new THREE.Mesh(geo, material)
     mesh.castShadow = cast
@@ -536,9 +539,43 @@ function addStreetFurniture(
   }
 }
 
+// Only shared boundaries between a road and a soft verge or sidewalk get a curb.
+// Matched survey edges omit tile clipping lines and leave junctions open.
+function curbGeometry(district: District, mesh: Triangles) {
+  const roadEdges = new Set<string>()
+  function edgeKey(a: XZ, b: XZ) {
+    const f = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])
+    return f ? a + '|' + b : b + '|' + a
+  }
+  const top = new THREE.Color('#aea99e'), side = new THREE.Color('#77766f')
+  for (const surface of district.surfaces.filter(s => s.kind === 'asphalt'))
+    for (const rings of surface.polygons) for (const ring of rings)
+      ring.forEach((a, i) => roadEdges.add(edgeKey(a, ring[(i + 1) % ring.length])))
+  for (const surface of district.surfaces.filter(s => ['grass','yard','footpath'].includes(s.kind)))
+    for (const rings of surface.polygons) for (const ring of rings)
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length]
+        if (!roadEdges.has(edgeKey(a,b))) return
+        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx,dz)
+        if (len < 0.15) return
+        const nx = -dz / len * 0.085, nz = dx / len * 0.085
+        const point = (p: XZ, sign: number, y: number) => [p[0]+sign*nx,y,p[1]+sign*nz]
+        const l = point(a,1,0.095), r = point(a,-1,0.095)
+        const ll = point(b,1,0.095), rr = point(b,-1,0.095)
+        mesh.triangle(l,ll,r,top); mesh.triangle(r,ll,rr,top)
+        for (const sign of [1,-1]) {
+          const u = point(a,sign,0.095), v = point(b,sign,0.095)
+          const low = point(a,sign,0.001), end = point(b,sign,0.001)
+          mesh.triangle(u,v,low,side); mesh.triangle(low,v,end,side)
+        }
+      })
+}
+
 export function cityMaterials() {
   return {
     grain: grainTexture(),
+    surfaces: new Map(['asphalt','paving','gravel','lawn'].map(k => [k, surfaceTexture(k)])),
+    asphaltNormal: surfaceTexture('asphalt-normal', true),
     panel: facadeTexture('panel'),
     brick: facadeTexture('brick'),
     utility: facadeTexture('utility'),
@@ -568,7 +605,7 @@ export function buildTile(
     addressTexture?.dispose()
   }
   try {
-    const ground = new Triangles(),
+    const curbs = new Triangles(),
       paint = new Triangles(),
       roof = new Triangles()
     const walls = {
@@ -576,15 +613,29 @@ export function buildTile(
       brick: new Triangles(),
       utility: new Triangles(),
     }
+    const surfaces = new Map<string, Triangles>()
     for (const surface of district.surfaces) {
-      const color = new THREE.Color(groundColors[surface.kind])
+      const [key, tint, meters] = groundTypes[surface.kind] ?? groundTypes.yard
+      const ground = surfaces.get(key) ?? new Triangles()
+      surfaces.set(key, ground)
+      const color = new THREE.Color(tint)
       for (const polygon of surface.polygons) {
         const points = polygon.flat().map(([x, z]) => [x, 0, z])
-        for (const [a, b, c] of triangulate(polygon))
-          ground.triangle(points[a], points[c], points[b], color)
+        for (const [a, b, c] of triangulate(polygon)) {
+          const vertices = [points[a], points[c], points[b]]
+          ground.triangle(vertices[0], vertices[1], vertices[2], color,
+            vertices.flatMap(v => [v[0] / meters, v[2] / meters]))
+        }
       }
     }
-    ground.finish(scene, textures.grain)
+    for (const [key, ground] of surfaces) {
+      const options = key === 'asphalt'
+        ? { normalMap: textures.asphaltNormal, normalScale: new THREE.Vector2(0.32, 0.32) }
+        : key === 'water' ? { roughness: 0.17, metalness: 0.32 } : {}
+      ground.finish(scene, textures.surfaces.get(key), false, options)
+    }
+    curbGeometry(district, curbs)
+    curbs.finish(scene, textures.grain)
     const marking = new THREE.Color('#e4e0ce')
     for (const [a, b] of district.paint) {
       const dx = b[0] - a[0],
@@ -599,7 +650,7 @@ export function buildTile(
       paint.triangle(c, d, e, marking)
       paint.triangle(c, e, f, marking)
     }
-    paint.finish(scene)
+    paint.finish(scene, textures.grain)
     for (const b of district.buildings) {
       const utility =
         b.kind === 'garage' || b.kind === 'garages' || b.kind === 'industrial'
