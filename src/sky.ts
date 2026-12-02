@@ -1,73 +1,40 @@
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
-export function addScenery(
-  scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer,
-  coastal = true,
-) {
-  const studio = new RoomEnvironment()
-  const generator = new THREE.PMREMGenerator(renderer)
-  scene.environment = generator.fromScene(studio, 0.025).texture
-  scene.environmentIntensity = 0.29
-  studio.dispose()
-  generator.dispose()
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(560, 40, 24),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      vertexShader: `
-        varying vec3 dir;
-        void main() { dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
-      `,
-      fragmentShader: `
-        varying vec3 dir;
-        float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-        float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-          return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
-        void main(){
-          vec3 v=normalize(dir), sun=normalize(vec3(-.35,.205,-1.));
-          float y=max(v.y,0.);
-          vec3 col=mix(vec3(.98,.72,.49),vec3(.57,.76,.82),smoothstep(.0,.34,y));
-          col=mix(col,vec3(.27,.52,.68),smoothstep(.28,.97,y));
-          vec2 p=v.xz/max(.08,y+.08)*vec2(3.,7.);
-          float n=noise(p)*.53+noise(p*2.1)*.29+noise(p*4.5)*.18;
-          float clouds=smoothstep(.57,.77,n)*smoothstep(.015,.12,y)*(1.-smoothstep(.42,.8,y));
-          col=mix(col,vec3(1.,.86,.72),clouds*.48);
-          float dist=length(v-sun);
-          col+=vec3(.25,.145,.04)*exp(-dist*5.);
-          col=mix(col,vec3(1.,.956,.77),1.-smoothstep(.030,.034,dist));
-          gl_FragColor=vec4(col,1.);
-        }`,
-    }),
-  )
-  sky.renderOrder = -5
-  scene.add(sky)
-  scene.fog = new THREE.FogExp2('#e7c0a4', coastal ? 0.0055 : 0.0025)
-  const hemi = new THREE.HemisphereLight('#e5f2fc', '#d6b297', 1.68)
-  scene.add(hemi)
-  const sun = new THREE.DirectionalLight('#ffe1ac', 2.55)
+export async function addScenery(scene: THREE.Scene, coastal: boolean) {
+  const sky = await new HDRLoader().loadAsync('./art/sky.hdr')
+  sky.mapping = THREE.EquirectangularReflectionMapping
+  scene.background = sky
+  scene.environment = sky
+  scene.backgroundIntensity = 0.85
+  scene.environmentIntensity = 0.48
+  scene.fog = new THREE.FogExp2('#c4d4de', coastal ? 0.004 : 0.00185)
+
+  // The sun is at 48 degrees elevation in the photographed sky.
+  const direction = new THREE.Vector3(0.554, 0.743, 0.375).normalize()
+  const sun = new THREE.DirectionalLight('#fff1dd', 2.35)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, {
-    left: -38,
-    right: 38,
-    top: 38,
-    bottom: -38,
-    near: 1,
-    far: 165,
+    left: -65, right: 65, top: 65, bottom: -65, near: 1, far: 230,
   })
-  sun.shadow.normalBias = 0.045
-  sun.shadow.bias = -0.00036
+  sun.shadow.normalBias = 0.035
+  sun.shadow.bias = -0.00016
   scene.add(sun, sun.target)
   if (coastal) addCoastalBackdrop(scene)
+
+  // Quantize in shadow-camera space so stationary details hold steady while driving.
+  const across = new THREE.Vector3(direction.z, 0, -direction.x).normalize()
+  const up = direction.clone().cross(across)
+  const target = new THREE.Vector3()
+  const texel = 130 / sun.shadow.mapSize.x
   return function follow(x: number, z: number) {
-    sky.position.set(x, 0, z)
-    const sx = Math.round(x * 8) / 8,
-      sz = Math.round(z * 8) / 8
-    sun.target.position.set(sx, 0, sz)
-    sun.position.set(sx - 43, 58, sz - 51)
+    target.set(x, 0, z)
+    const u = target.dot(across), v = target.dot(up)
+    target.addScaledVector(across, Math.round(u / texel) * texel - u)
+    target.addScaledVector(up, Math.round(v / texel) * texel - v)
+    sun.target.position.copy(target)
+    sun.position.copy(target).addScaledVector(direction, 118)
   }
 }
 

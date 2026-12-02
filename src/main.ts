@@ -43,7 +43,7 @@ async function start() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.0
   const scene = new THREE.Scene(),
-    followSun = addScenery(scene, renderer, coastal)
+    followSun = await addScenery(scene, coastal)
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = STEP
   const mapCanvas = element<HTMLCanvasElement>('map')
