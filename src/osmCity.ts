@@ -1,0 +1,624 @@
+import * as THREE from 'three'
+import RAPIER from '@dimforge/rapier3d-compat'
+import {
+  nearestStreet,
+  roadsidePoint,
+  type Building,
+  type District,
+  type Rings,
+  type XZ,
+} from './osm'
+
+const groundColors: Record<string, string> = {
+  asphalt: '#56595c',
+  service: '#636365',
+  gravel: '#a59a86',
+  footpath: '#b2a99c',
+  parking: '#777979',
+  pitch: '#69946a',
+  water: '#669da4',
+  wood: '#819762',
+  grass: '#9aaa75',
+  yard: '#b1b294',
+}
+function triangulate(rings: Rings) {
+  const contours = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)))
+  return THREE.ShapeUtils.triangulateShape(contours[0], contours.slice(1))
+}
+
+// Shared buffers keep the street surface and the hundreds of separate facades to a few draw calls.
+class Triangles {
+  positions: number[] = []
+  colors: number[] = []
+  uv: number[] = []
+  triangle(
+    a: number[],
+    b: number[],
+    c: number[],
+    color: THREE.Color,
+    tex?: number[],
+  ) {
+    this.positions.push(...a, ...b, ...c)
+    for (let i = 0; i < 3; i++) this.colors.push(color.r, color.g, color.b)
+    this.uv.push(
+      ...(tex ?? [a[0] / 6, a[2] / 6, b[0] / 6, b[2] / 6, c[0] / 6, c[2] / 6]),
+    )
+  }
+  finish(scene: THREE.Object3D, texture?: THREE.Texture, cast = false) {
+    if (!this.positions.length) return
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(this.positions, 3),
+    )
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
+    geo.computeVertexNormals()
+    const material = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: texture ?? null,
+      roughness: 0.92,
+      side: THREE.DoubleSide,
+    })
+    const mesh = new THREE.Mesh(geo, material)
+    mesh.castShadow = cast
+    mesh.receiveShadow = true
+    scene.add(mesh)
+  }
+}
+
+function seeded(seed: number) {
+  return () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+function canvasTexture(canvas: HTMLCanvasElement) {
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.anisotropy = 8
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function grainTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')!,
+    image = ctx.createImageData(128, 128),
+    random = seeded(21)
+  for (let i = 0; i < image.data.length; i += 4) {
+    const v = 234 + Math.floor(random() * 22)
+    image.data.set([v, v, v, 255], i)
+  }
+  ctx.putImageData(image, 0, 0)
+  return canvasTexture(c)
+}
+
+function facadeTexture(style: 'panel' | 'brick' | 'utility') {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const ctx = c.getContext('2d')!,
+    rng = seeded(147)
+  ctx.fillStyle = '#f2ede2'
+  ctx.fillRect(0, 0, 256, 256)
+  if (style === 'brick') {
+    ctx.strokeStyle = '#c7bdb2'
+    ctx.lineWidth = 1
+    for (let row = 0; row < 32; row++) {
+      const y = row * 8
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(256, y)
+      for (let x = row % 2 ? 8 : 0; x <= 256; x += 20) {
+        ctx.moveTo(x, y)
+        ctx.lineTo(x, y + 8)
+      }
+      ctx.stroke()
+    }
+  } else {
+    ctx.fillStyle = '#b6b4ad'
+    ctx.fillRect(0, 0, 2, 256)
+    ctx.fillRect(0, 254, 256, 2)
+  }
+  for (let i = 0; i < 1300; i++) {
+    ctx.fillStyle = rng() > 0.5 ? '#584d3410' : '#ffffff38'
+    ctx.fillRect(rng() * 256, rng() * 256, 1 + rng() * 2, 1)
+  }
+  if (style === 'utility') {
+    ctx.fillStyle = '#92979a'
+    ctx.fillRect(29, 65, 198, 191)
+    ctx.fillStyle = '#555c61'
+    ctx.fillRect(35, 71, 186, 185)
+    ctx.strokeStyle = '#7b8080'
+    ctx.lineWidth = 3
+    for (let y = 76; y < 256; y += 12) {
+      ctx.beginPath()
+      ctx.moveTo(35, y)
+      ctx.lineTo(221, y)
+      ctx.stroke()
+    }
+  } else {
+    ctx.fillStyle = '#a8a6a0'
+    ctx.fillRect(47, 49, 159, 129)
+    ctx.fillStyle = '#e6e4db'
+    ctx.fillRect(50, 51, 152, 121)
+    const glass = ctx.createLinearGradient(0, 55, 40, 170)
+    glass.addColorStop(0, '#94aeb7')
+    glass.addColorStop(0.52, '#708991')
+    glass.addColorStop(1, '#455860')
+    ctx.fillStyle = glass
+    ctx.fillRect(57, 58, 138, 106)
+    ctx.fillStyle = '#d4c7ad82'
+    ctx.fillRect(59, 59, 25, 102)
+    ctx.fillStyle = '#f0e9d9'
+    ctx.fillRect(124, 56, 5, 114)
+    ctx.fillRect(128, 94, 68, 4)
+    ctx.fillStyle = '#aba99f'
+    ctx.fillRect(45, 173, 162, 5)
+  }
+  return canvasTexture(c)
+}
+
+function buildingGeometry(
+  b: Building,
+  walls: Triangles,
+  roofs: Triangles,
+  world: RAPIER.World,
+  body: RAPIER.RigidBody,
+) {
+  const { rings, top, base } = b,
+    points = rings.flat(),
+    n = points.length,
+    faces = triangulate(rings)
+  const palette =
+    b.kind === 'garages' || b.kind === 'garage'
+      ? ['#c2b8a3', '#adafa3', '#bdac9b']
+      : ['#ead7b7', '#dcc4a9', '#c7c4ae', '#e2c9ae', '#d4b5a5', '#ddd8ca']
+  const wall = new THREE.Color(palette[b.id % palette.length])
+  const roof = new THREE.Color(
+    ['#898883', '#8f918d', '#9e9990', '#807c79'][b.id % 4],
+  )
+  const lower = points.map(([x, z]) => [x, base, z]),
+    upper = points.map(([x, z]) => [x, top, z])
+  const indices: number[] = []
+  for (const [a, d, c] of faces) {
+    roofs.triangle(upper[a], upper[c], upper[d], roof)
+    indices.push(n + a, n + c, n + d, a, d, c)
+    if (base > 0) roofs.triangle(lower[a], lower[d], lower[c], roof)
+  }
+  let start = 0
+  for (const [ringNumber, ring] of rings.entries()) {
+    const area = ring.reduce((sum, [x, z], i) => {
+      const next = ring[(i + 1) % ring.length]
+      return sum + x * next[1] - z * next[0]
+    }, 0)
+    const invert = area > 0 !== (ringNumber === 0)
+    for (let i = 0; i < ring.length; i++) {
+      const a = start + (invert ? (i + 1) % ring.length : i),
+        d = start + (invert ? i : (i + 1) % ring.length)
+      const dx = points[d][0] - points[a][0],
+        dz = points[d][1] - points[a][1]
+      const bays = Math.max(1, Math.round(Math.hypot(dx, dz) / 3.45))
+      const floors = Math.max(1, Math.round((b.levels ?? top / 3) - base / 3))
+      const uvTop = base === 0 ? floors : (top - base) / 3
+      const material = b.kind === 'roof' ? roofs : walls
+      material.triangle(lower[a], upper[a], upper[d], wall, [
+        0,
+        0,
+        0,
+        uvTop,
+        bays,
+        uvTop,
+      ])
+      material.triangle(lower[a], upper[d], lower[d], wall, [
+        0,
+        0,
+        bays,
+        uvTop,
+        bays,
+        0,
+      ])
+      // Render the base course and the coping just outside the structural surface.
+      const length = Math.hypot(dx, dz)
+      const nx = dz / length,
+        nz = -dx / length
+      function band(y: number, h: number, color: THREE.Color) {
+        const v = (idx: number, elevation: number) => [
+          points[idx][0] + nx * 0.032,
+          elevation,
+          points[idx][1] + nz * 0.032,
+        ]
+        const bl = v(a, y),
+          tl = v(a, y + h),
+          tr = v(d, y + h),
+          br = v(d, y)
+        roofs.triangle(bl, tl, tr, color)
+        roofs.triangle(bl, tr, br, color)
+      }
+      if (length > 0.01 && base === 0 && top > 2.4) {
+        band(0, 0.42, new THREE.Color('#9e9c92'))
+        band(top - 0.18, 0.18, new THREE.Color('#c4c3b7'))
+      }
+      indices.push(a, n + a, n + d, a, n + d, d)
+    }
+    start += ring.length
+  }
+  const vertices = Float32Array.from([...lower, ...upper].flat())
+  world.createCollider(
+    RAPIER.ColliderDesc.trimesh(
+      vertices,
+      Uint32Array.from(indices),
+    ).setFriction(0.65),
+    body,
+  )
+}
+
+function addEntrancesAndNumbers(scene: THREE.Object3D, district: District) {
+  const features = new Triangles(),
+    signs = new Triangles()
+  const named = district.roads.filter((r) => r.name)
+  const numbers = [
+    ...new Set(district.buildings.flatMap((b) => (b.number ? [b.number] : []))),
+  ]
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = Math.max(64, Math.ceil(numbers.length / 8) * 64)
+  const ctx = c.getContext('2d')!
+  numbers.forEach((value, i) => {
+    const x = (i % 8) * 128,
+      y = Math.floor(i / 8) * 64
+    ctx.fillStyle = '#375578'
+    ctx.fillRect(x, y, 128, 64)
+    ctx.strokeStyle = '#e3ece6'
+    ctx.lineWidth = 2
+    ctx.strokeRect(x + 4, y + 4, 120, 56)
+    ctx.fillStyle = '#f3f3e9'
+    ctx.font = 'bold 43px Arial'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(value, x + 64, y + 33, 113)
+  })
+  const ink = new THREE.Color('white')
+  for (const b of district.buildings) {
+    if (b.base > 0 || (!b.number && !b.doors?.length)) continue
+    const ring = b.rings[0],
+      positive =
+        THREE.ShapeUtils.area(ring.map(([x, z]) => new THREE.Vector2(x, z))) > 0
+    const faces = ring.map(([x, z], i) => {
+      const [ex, ez] = ring[(i + 1) % ring.length],
+        length = Math.hypot(ex - x, ez - z) || 0.001
+      const tx = (ex - x) / length,
+        tz = (ez - z) / length,
+        sign = positive ? 1 : -1
+      return { x, z, length, tx, tz, nx: tz * sign, nz: -tx * sign }
+    })
+    function panel(
+      f: (typeof faces)[number],
+      p: XZ,
+      y: number,
+      width: number,
+      height: number,
+      forward: number,
+      color: string,
+      uv?: number[],
+    ) {
+      const at = (s: number, h: number) => [
+        p[0] + s * f.tx + forward * f.nx,
+        y + h,
+        p[1] + s * f.tz + forward * f.nz,
+      ]
+      const a = at(-width / 2, 0),
+        tl = at(-width / 2, height),
+        tr = at(width / 2, height),
+        d = at(width / 2, 0)
+      if (uv) {
+        const [u, v, u1, v1] = uv
+        // 'Right' on a face viewed from outside depends on the winding of the footprint.
+        const left = positive ? u1 : u,
+          right = positive ? u : u1
+        signs.triangle(a, tl, tr, ink, [left, v, left, v1, right, v1])
+        signs.triangle(a, tr, d, ink, [left, v, right, v1, right, v])
+      } else {
+        const tint = new THREE.Color(color)
+        features.triangle(a, tl, tr, tint)
+        features.triangle(a, tr, d, tint)
+      }
+    }
+    for (const door of b.doors ?? []) {
+      let best = faces[0],
+        dist = Infinity
+      for (const f of faces) {
+        const along = Math.max(
+          0,
+          Math.min(f.length, (door[0] - f.x) * f.tx + (door[1] - f.z) * f.tz),
+        )
+        const gap = Math.hypot(
+          f.x + along * f.tx - door[0],
+          f.z + along * f.tz - door[1],
+        )
+        if (gap < dist) {
+          best = f
+          dist = gap
+        }
+      }
+      panel(best, door, 0.02, 1.57, 2.42, 0.07, '#b6b1a5')
+      panel(best, door, 0.04, 1.28, 2.2, 0.08, '#4f5b58')
+      panel(best, door, 1.32, 0.86, 0.65, 0.09, '#81999c')
+    }
+    if (!b.number || !named.length) continue
+    const target = nearestStreet(named, ring[0][0], ring[0][1]).point
+    let bestFace: (typeof faces)[number] | undefined,
+      bestScore = -Infinity
+    for (const f of faces) {
+      if (f.length < 3) continue
+      const dx = target[0] - (f.x + (f.tx * f.length) / 2),
+        dz = target[1] - (f.z + (f.tz * f.length) / 2)
+      const dist = Math.hypot(dx, dz) || 1,
+        score = (f.nx * dx + f.nz * dz) / dist - dist * 0.002
+      if (score > bestScore) {
+        bestScore = score
+        bestFace = f
+      }
+    }
+    if (bestFace) {
+      const f = bestFace,
+        dist = Math.min(1.5, f.length / 2),
+        i = numbers.indexOf(b.number)
+      const u = (i % 8) / 8,
+        v = 1 - ((Math.floor(i / 8) + 1) * 64) / c.height
+      panel(
+        f,
+        [f.x + f.tx * dist, f.z + f.tz * dist],
+        Math.min(2.4, b.top - 0.6),
+        1.02,
+        0.51,
+        0.085,
+        'white',
+        [u, v, u + 1 / 8, v + 64 / c.height],
+      )
+    }
+  }
+  features.finish(scene)
+  const atlas = canvasTexture(c)
+  signs.finish(scene, atlas)
+  return atlas
+}
+
+function addStreetFurniture(
+  scene: THREE.Object3D,
+  world: RAPIER.World,
+  district: District,
+  body: RAPIER.RigidBody,
+  tileSize: number,
+) {
+  const rng = seeded(883)
+  const shapes = {
+    trunk: new THREE.CylinderGeometry(0.67, 1, 1, 7),
+    leaf: new THREE.IcosahedronGeometry(1, 0),
+    box: new THREE.BoxGeometry(),
+  }
+  type Shape = keyof typeof shapes
+  const items: Record<Shape, { matrix: THREE.Matrix4; color: THREE.Color }[]> =
+    { trunk: [], leaf: [], box: [] }
+  const dummy = new THREE.Object3D()
+  function instance(
+    shape: Shape,
+    color: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    yaw = 0,
+  ) {
+    dummy.position.set(x, y, z)
+    dummy.scale.set(w, h, d)
+    dummy.rotation.set(0, yaw, 0)
+    dummy.updateMatrix()
+    items[shape].push({
+      matrix: dummy.matrix.clone(),
+      color: new THREE.Color(color),
+    })
+  }
+  for (const [x, z] of district.trees) {
+    const h = 5 + rng() * 5,
+      r = 1.5 + rng() * 1.2,
+      shade = Math.floor(rng() * 4)
+    const greens = ['#81955f', '#66855c', '#92a26c', '#748d61']
+    instance('trunk', '#7c7460', x, h * 0.32, z, 0.19, h * 0.64, 0.19)
+    instance(
+      'leaf',
+      greens[shade],
+      x,
+      h * 0.73,
+      z,
+      r,
+      h * 0.37,
+      r * 0.9,
+      rng() * 6,
+    )
+    instance(
+      'leaf',
+      greens[(shade + 1) % 4],
+      x + r * 0.45,
+      h * 0.69,
+      z + r * 0.26,
+      r * 0.69,
+      h * 0.26,
+      r * 0.78,
+      rng() * 6,
+    )
+    world.createCollider(
+      RAPIER.ColliderDesc.cylinder(h * 0.3, 0.16).setTranslation(x, h * 0.3, z),
+      body,
+    )
+  }
+  const footprints = district.buildings
+    .filter((b) => b.base < 4)
+    .map((b) => b.rings)
+  for (const marker of district.markers) {
+    const [x, z] = marker.p,
+      angle = marker.angle,
+      dx = Math.cos(angle),
+      dz = Math.sin(angle)
+    if (marker.type === 'crossing') {
+      for (
+        let off = -marker.width / 2 + 0.55;
+        off <= marker.width / 2 - 0.25;
+        off += 0.94
+      )
+        instance(
+          'box',
+          '#e2dcca',
+          x - dz * off,
+          0.018,
+          z + dx * off,
+          2.85,
+          0.016,
+          0.44,
+          -angle,
+        )
+    } else {
+      const traffic = marker.type === 'traffic_signals'
+      const point = roadsidePoint(marker, district.roads, footprints, tileSize)
+      if (!point) continue
+      const [px, pz] = point,
+        h = traffic ? 4.7 : 7.0
+      instance('trunk', '#747976', px, h / 2, pz, 0.086, h, 0.086)
+      if (traffic) {
+        instance('box', '#414944', px, 3.98, pz, 0.34, 1.03, 0.27, -angle)
+        instance(
+          'box',
+          '#83ab81',
+          px + dx * 0.15,
+          3.67,
+          pz + dz * 0.15,
+          0.035,
+          0.18,
+          0.17,
+          -angle,
+        )
+      } else {
+        instance(
+          'box',
+          '#788078',
+          px + dz * 0.41,
+          h,
+          pz - dx * 0.41,
+          0.15,
+          0.17,
+          0.98,
+          -angle,
+        )
+      }
+      world.createCollider(
+        RAPIER.ColliderDesc.cylinder(h / 2, 0.09).setTranslation(px, h / 2, pz),
+        body,
+      )
+    }
+  }
+  for (const key of Object.keys(shapes) as Shape[]) {
+    const list = items[key]
+    const mesh = new THREE.InstancedMesh(
+      shapes[key],
+      new THREE.MeshStandardMaterial({ roughness: 0.96 }),
+      list.length,
+    )
+    list.forEach((item, i) => {
+      mesh.setMatrixAt(i, item.matrix)
+      mesh.setColorAt(i, item.color)
+    })
+    mesh.castShadow = key !== 'box'
+    mesh.receiveShadow = true
+    scene.add(mesh)
+  }
+}
+
+export function cityMaterials() {
+  return {
+    grain: grainTexture(),
+    panel: facadeTexture('panel'),
+    brick: facadeTexture('brick'),
+    utility: facadeTexture('utility'),
+  }
+}
+
+export function buildTile(
+  world: RAPIER.World,
+  district: District,
+  textures: ReturnType<typeof cityMaterials>,
+  tileSize: number,
+) {
+  const scene = new THREE.Group()
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed())
+  let addressTexture: THREE.Texture | undefined
+  // Dispose partially created geometry as well if a malformed tile cannot be built.
+  function dispose() {
+    world.removeRigidBody(body)
+    scene.removeFromParent()
+    scene.traverse((node) => {
+      if (node instanceof THREE.Mesh) {
+        node.geometry.dispose()
+        node.material.dispose()
+        if (node instanceof THREE.InstancedMesh) node.dispose()
+      }
+    })
+    addressTexture?.dispose()
+  }
+  try {
+    const ground = new Triangles(),
+      paint = new Triangles(),
+      roof = new Triangles()
+    const walls = {
+      panel: new Triangles(),
+      brick: new Triangles(),
+      utility: new Triangles(),
+    }
+    for (const surface of district.surfaces) {
+      const color = new THREE.Color(groundColors[surface.kind])
+      for (const polygon of surface.polygons) {
+        const points = polygon.flat().map(([x, z]) => [x, 0, z])
+        for (const [a, b, c] of triangulate(polygon))
+          ground.triangle(points[a], points[c], points[b], color)
+      }
+    }
+    ground.finish(scene, textures.grain)
+    const marking = new THREE.Color('#e4e0ce')
+    for (const [a, b] of district.paint) {
+      const dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        len = Math.hypot(dx, dz)
+      const ox = (-dz / len) * 0.075,
+        oz = (dx / len) * 0.075
+      const c = [a[0] + ox, 0.018, a[1] + oz],
+        d = [b[0] + ox, 0.018, b[1] + oz],
+        e = [b[0] - ox, 0.018, b[1] - oz],
+        f = [a[0] - ox, 0.018, a[1] - oz]
+      paint.triangle(c, d, e, marking)
+      paint.triangle(c, e, f, marking)
+    }
+    paint.finish(scene)
+    for (const b of district.buildings) {
+      const utility =
+        b.kind === 'garage' || b.kind === 'garages' || b.kind === 'industrial'
+      buildingGeometry(
+        b,
+        utility ? walls.utility : b.id % 3 === 0 ? walls.brick : walls.panel,
+        roof,
+        world,
+        body,
+      )
+    }
+    roof.finish(scene, undefined, true)
+    for (const key of ['panel', 'brick', 'utility'] as const)
+      walls[key].finish(scene, textures[key], true)
+    addressTexture = addEntrancesAndNumbers(scene, district)
+    addStreetFurniture(scene, world, district, body, tileSize)
+    return { group: scene, dispose }
+  } catch (error) {
+    dispose()
+    throw error
+  }
+}

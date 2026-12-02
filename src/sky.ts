@@ -1,7 +1,11 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
-export function addScenery(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+export function addScenery(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  coastal = true,
+) {
   const studio = new RoomEnvironment()
   const generator = new THREE.PMREMGenerator(renderer)
   scene.environment = generator.fromScene(studio, 0.025).texture
@@ -40,7 +44,7 @@ export function addScenery(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   )
   sky.renderOrder = -5
   scene.add(sky)
-  scene.fog = new THREE.FogExp2('#e7c0a4', 0.0055)
+  scene.fog = new THREE.FogExp2('#e7c0a4', coastal ? 0.0055 : 0.0025)
   const hemi = new THREE.HemisphereLight('#e5f2fc', '#d6b297', 1.68)
   scene.add(hemi)
   const sun = new THREE.DirectionalLight('#ffe1ac', 2.55)
@@ -57,6 +61,17 @@ export function addScenery(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   sun.shadow.normalBias = 0.045
   sun.shadow.bias = -0.00036
   scene.add(sun, sun.target)
+  if (coastal) addCoastalBackdrop(scene)
+  return function follow(x: number, z: number) {
+    sky.position.set(x, 0, z)
+    const sx = Math.round(x * 8) / 8,
+      sz = Math.round(z * 8) / 8
+    sun.target.position.set(sx, 0, sz)
+    sun.position.set(sx - 43, 58, sz - 51)
+  }
+}
+
+function addCoastalBackdrop(scene: THREE.Scene) {
   let seed = 718
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
@@ -151,11 +166,4 @@ export function addScenery(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   water.rotation.x = -Math.PI / 2
   water.position.set(-215, -0.2, 4)
   scene.add(water)
-  return function follow(x: number, z: number) {
-    sky.position.set(x, 0, z)
-    const sx = Math.round(x * 8) / 8,
-      sz = Math.round(z * 8) / 8
-    sun.target.position.set(sx, 0, sz)
-    sun.position.set(sx - 43, 58, sz - 51)
-  }
 }

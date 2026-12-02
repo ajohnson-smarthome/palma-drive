@@ -1,0 +1,330 @@
+.location.has-navigation {
+  width: clamp(218px, 20vw, 300px);
+  max-width: none;
+}
+.has-navigation .map-frame {
+  width: 100%;
+  height: clamp(94px, 13.5vh, 138px);
+  aspect-ratio: auto;
+  border: 1px solid #b2c0b285;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: #273d3d;
+}
+.has-navigation .north,
+.atlas-north {
+  background: #172a2de8;
+  color: #efefe1;
+  font-weight: 700;
+}
+.has-navigation .north {
+  top: 6px;
+  right: 7px;
+  width: 18px;
+  line-height: 18px;
+}
+#open-city-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #fff9eb;
+}
+#open-city-map span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: #192d2fed;
+  font-size: 10px;
+  font-weight: 650;
+}
+#open-city-map kbd {
+  font-size: 9px;
+  min-width: 12px;
+  padding: 0 2px;
+}
+#open-city-map:hover span,
+#open-city-map:focus-visible span {
+  background: #425d57;
+}
+#open-city-map:focus-visible {
+  outline-offset: -3px;
+}
+.has-navigation .street-card {
+  padding: 8px 11px 10px;
+  border: 1px solid #b2c0b285;
+  border-top-color: #b2c0b238;
+  border-radius: 0 0 9px 9px;
+  background: #172728f2;
+  box-shadow: 0 4px 16px #13212040;
+}
+.nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #b8c9c4;
+  text-transform: uppercase;
+  font-size: 9px;
+  line-height: 12px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+#bearing {
+  color: #f6ce88;
+  letter-spacing: 0.03em;
+}
+.has-navigation .street {
+  margin-top: 3px;
+  font-size: clamp(17px, 1.44vw, 23px);
+  line-height: 1.16;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  color: #fff8e7;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+.has-navigation .street i {
+  display: none;
+}
+#street-detail {
+  margin-top: 4px;
+  color: #c0d1c9;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.has-navigation #attribution {
+  font-size: 9px;
+  margin-top: 2px;
+}
+#city-map-dialog {
+  width: min(1140px, calc(100vw - 40px));
+  height: min(820px, calc(100dvh - 40px));
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0;
+  color: #f7f5e8;
+  border: 1px solid #b4c7b86e;
+  border-radius: 12px;
+  background: #1b2d30;
+  box-shadow: 0 20px 100px #08151888;
+}
+#city-map-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#city-map-dialog::backdrop {
+  background: #1220239e;
+  backdrop-filter: blur(4px);
+}
+.atlas-header,
+.atlas-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 17px;
+}
+.atlas-header h2 {
+  margin: 0;
+  font-size: clamp(20px, 2.4vw, 30px);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+#city-map-dialog button {
+  color: inherit;
+  background: #304448;
+  border: 1px solid #a8bdb53b;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 7px 10px;
+}
+#city-map-dialog button:hover {
+  background: #42595b;
+}
+#city-map-dialog button:disabled {
+  opacity: 0.45;
+}
+.atlas-header kbd {
+  margin-left: 4px;
+  font-size: 10px;
+}
+.atlas-body {
+  position: relative;
+  overflow: hidden;
+  border-block: 1px solid #b4c7b833;
+}
+#city-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+#city-map:active {
+  cursor: grabbing;
+}
+.atlas-north,
+.atlas-position,
+.atlas-scale {
+  position: absolute;
+  pointer-events: none;
+  font-size: 12px;
+}
+.atlas-north {
+  top: 14px;
+  right: 14px;
+  padding: 5px 7px;
+  border-radius: 4px;
+}
+.atlas-position {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  top: 14px;
+  left: 14px;
+  max-width: calc(100% - 74px);
+  padding: 6px 9px;
+  border: 1px solid #a4b9ae6b;
+  border-radius: 4px;
+  background: #192d2fed;
+  font-weight: 650;
+}
+.position-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #ffcb72;
+}
+.atlas-zoom {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  display: grid;
+  gap: 3px;
+}
+#city-map-dialog .atlas-zoom button {
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  background: #1d3336ef;
+  font-size: 23px;
+}
+.atlas-scale {
+  bottom: 12px;
+  left: 14px;
+  padding: 4px 6px;
+  background: #1b3033df;
+  border-radius: 3px;
+}
+#atlas-scale {
+  display: block;
+  border: 1px solid #f7f4e3;
+  border-top: 0;
+  text-align: center;
+  font-size: 10px;
+  line-height: 12px;
+}
+.atlas-tools,
+.atlas-start {
+  display: flex;
+  gap: 6px;
+}
+.atlas-start {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.atlas-start div {
+  min-width: 0;
+}
+.atlas-start small {
+  display: block;
+  margin-top: 3px;
+  color: #ffcb99;
+}
+#city-map-dialog #atlas-start {
+  flex-shrink: 0;
+  color: #203832;
+  background: #aed6bd;
+}
+.atlas-body:has(#city-map:focus-visible)::after {
+  content: '+';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font:
+    22px/1 Arial,
+    sans-serif;
+  color: #c7f5e2;
+  text-shadow: 0 1px 2px #142e32;
+}
+.atlas-footer a {
+  color: #c4d1c9;
+  font-size: 10px;
+}
+@media (max-width: 760px) {
+  .location.has-navigation {
+    width: clamp(170px, 36vw, 220px);
+  }
+  .has-navigation .map-frame {
+    height: 88px;
+  }
+  .has-navigation .street {
+    font-size: 16px;
+  }
+  .has-navigation .street-card {
+    padding: 6px 8px 7px;
+  }
+  #street-detail {
+    font-size: 11px;
+  }
+  #city-map-dialog {
+    width: calc(100vw - 12px);
+    height: calc(100dvh - 16px);
+  }
+  .atlas-header,
+  .atlas-footer {
+    padding: 9px;
+  }
+  .atlas-footer a {
+    max-width: 90px;
+    text-align: right;
+  }
+  .atlas-footer {
+    flex-wrap: wrap;
+  }
+  .atlas-start {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+}
+@media (max-height: 420px) {
+  .location.has-navigation {
+    width: 178px;
+  }
+  .has-navigation .map-frame {
+    height: 60px;
+  }
+  .has-navigation .street-card {
+    padding-block: 4px;
+  }
+  .has-navigation .street {
+    font-size: 15px;
+  }
+}

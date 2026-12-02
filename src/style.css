@@ -345,3 +345,15 @@ kbd {
     display: none;
   }
 }
+
+#attribution {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #28352ee0;
+  color: #f4f1e6;
+  font:
+    10px/1.3 Arial,
+    sans-serif;
+}

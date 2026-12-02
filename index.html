@@ -18,7 +18,7 @@
           <span class="insignia" aria-hidden="true"><i></i><i></i><i></i></span>
           <div>
             <h1>Palma Drive</h1>
-            <p>Свободная езда</p>
+            <p id="district">Витебск · Свободная езда</p>
           </div>
         </div>
         <button id="pause" type="button" class="pause" aria-label="Пауза">
@@ -28,12 +28,40 @@
       </header>
       <section class="location" aria-label="Местоположение">
         <div class="map-frame">
-          <canvas id="map" aria-label="Карта района"></canvas
-          ><span class="north">С</span>
+          <canvas id="map" aria-label="Карта района, север сверху"></canvas>
+          <span class="north" aria-hidden="true">С</span>
+          <button id="open-city-map" type="button" aria-label="Открыть карту Витебска" aria-keyshortcuts="M" hidden><span>Карта <kbd>M</kbd></span></button>
         </div>
-        <div class="street">
-          <i></i><span id="street">Пальмовый бульвар</span>
+        <div class="street-card">
+          <div class="nav-heading" hidden><span>Витебск</span><span id="bearing" aria-label="Направление движения"></span></div>
+          <div class="street"><i></i><span id="street">Определяем улицу…</span></div>
+          <p id="street-detail" hidden></p>
         </div>
+        <a id="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        <dialog id="city-map-dialog" aria-labelledby="city-map-title">
+          <header class="atlas-header">
+            <h2 id="city-map-title">Карта Витебска</h2>
+            <button id="close-city-map" type="button" aria-label="Закрыть карту">Закрыть <kbd>Esc</kbd></button>
+          </header>
+          <div class="atlas-body">
+            <canvas id="city-map" tabindex="0" aria-label="Карта Витебска. Стрелки перемещают карту, Enter выбирает улицу в центре."></canvas>
+            <span class="atlas-north" aria-label="Север сверху">↑ С</span>
+            <div class="atlas-position"><span class="position-dot"></span><span id="atlas-street"></span></div>
+            <div class="atlas-zoom">
+              <button type="button" id="atlas-plus" aria-label="Приблизить">+</button>
+              <button type="button" id="atlas-minus" aria-label="Отдалить">−</button>
+            </div>
+            <div class="atlas-scale"><span id="atlas-scale"></span></div>
+          </div>
+          <footer class="atlas-footer">
+            <div class="atlas-tools"><button type="button" id="atlas-locate">Моя машина</button><button type="button" id="atlas-fit">Весь город</button></div>
+            <div class="atlas-start" hidden>
+              <div><span id="atlas-choice" role="status"></span><small id="atlas-error" role="alert" hidden></small></div>
+              <button type="button" id="atlas-start" hidden>Начать заезд здесь</button>
+            </div>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+          </footer>
+        </dialog>
       </section>
       <aside class="keys" aria-label="Управление">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Езда</span
@@ -46,6 +74,7 @@
         <div class="ticks" aria-hidden="true"></div>
         <div class="gear-row">
           <span id="gear">N</span><span id="drive-state">Стоянка</span>
+          <span>Путь <span id="trip">0 м</span></span>
         </div>
       </section>
       <div id="overlay">

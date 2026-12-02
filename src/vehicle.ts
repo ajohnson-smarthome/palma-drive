@@ -25,16 +25,24 @@ export class Vehicle {
   readonly body: RAPIER.RigidBody
   readonly wheels: RAPIER.DynamicRayCastVehicleController
   readonly spawn: Point
+  private readonly startRotation: { x: number; y: number; z: number; w: number }
   steer = 0
   braking = false
   reversing = false
   private rearGrip = 1
 
-  constructor(world: RAPIER.World, spawn: Point) {
+  constructor(world: RAPIER.World, spawn: Point, heading = 0) {
     this.spawn = { ...spawn }
+    this.startRotation = {
+      x: 0,
+      y: -Math.sin(heading / 2),
+      z: 0,
+      w: Math.cos(heading / 2),
+    }
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
         .setTranslation(spawn.x, spawn.y, spawn.z)
+        .setRotation(this.startRotation)
         .setCanSleep(false)
         .setCcdEnabled(true)
         .setAngularDamping(0.65)
@@ -125,10 +133,15 @@ export class Vehicle {
     this.wheels.updateVehicle(STEP, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC)
   }
 
-  reset() {
+  reset(position: Point = this.spawn, heading?: number) {
     const zero = { x: 0, y: 0, z: 0 }
-    this.body.setTranslation(this.spawn, true)
-    this.body.setRotation({ ...zero, w: 1 }, true)
+    this.body.setTranslation(position, true)
+    this.body.setRotation(
+      heading === undefined
+        ? this.startRotation
+        : { ...zero, y: -Math.sin(heading / 2), w: Math.cos(heading / 2) },
+      true,
+    )
     this.body.setLinvel(zero, true)
     this.body.setAngvel(zero, true)
     this.steer = 0
