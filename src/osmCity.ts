@@ -98,71 +98,6 @@ function grainTexture() {
   return canvasTexture(c)
 }
 
-function facadeTexture(style: 'panel' | 'brick' | 'utility') {
-  const c = document.createElement('canvas')
-  c.width = c.height = 256
-  const ctx = c.getContext('2d')!,
-    rng = seeded(147)
-  ctx.fillStyle = '#f2ede2'
-  ctx.fillRect(0, 0, 256, 256)
-  if (style === 'brick') {
-    ctx.strokeStyle = '#c7bdb2'
-    ctx.lineWidth = 1
-    for (let row = 0; row < 32; row++) {
-      const y = row * 8
-      ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.lineTo(256, y)
-      for (let x = row % 2 ? 8 : 0; x <= 256; x += 20) {
-        ctx.moveTo(x, y)
-        ctx.lineTo(x, y + 8)
-      }
-      ctx.stroke()
-    }
-  } else {
-    ctx.fillStyle = '#b6b4ad'
-    ctx.fillRect(0, 0, 2, 256)
-    ctx.fillRect(0, 254, 256, 2)
-  }
-  for (let i = 0; i < 1300; i++) {
-    ctx.fillStyle = rng() > 0.5 ? '#584d3410' : '#ffffff38'
-    ctx.fillRect(rng() * 256, rng() * 256, 1 + rng() * 2, 1)
-  }
-  if (style === 'utility') {
-    ctx.fillStyle = '#92979a'
-    ctx.fillRect(29, 65, 198, 191)
-    ctx.fillStyle = '#555c61'
-    ctx.fillRect(35, 71, 186, 185)
-    ctx.strokeStyle = '#7b8080'
-    ctx.lineWidth = 3
-    for (let y = 76; y < 256; y += 12) {
-      ctx.beginPath()
-      ctx.moveTo(35, y)
-      ctx.lineTo(221, y)
-      ctx.stroke()
-    }
-  } else {
-    ctx.fillStyle = '#a8a6a0'
-    ctx.fillRect(47, 49, 159, 129)
-    ctx.fillStyle = '#e6e4db'
-    ctx.fillRect(50, 51, 152, 121)
-    const glass = ctx.createLinearGradient(0, 55, 40, 170)
-    glass.addColorStop(0, '#94aeb7')
-    glass.addColorStop(0.52, '#708991')
-    glass.addColorStop(1, '#455860')
-    ctx.fillStyle = glass
-    ctx.fillRect(57, 58, 138, 106)
-    ctx.fillStyle = '#d4c7ad82'
-    ctx.fillRect(59, 59, 25, 102)
-    ctx.fillStyle = '#f0e9d9'
-    ctx.fillRect(124, 56, 5, 114)
-    ctx.fillRect(128, 94, 68, 4)
-    ctx.fillStyle = '#aba99f'
-    ctx.fillRect(45, 173, 162, 5)
-  }
-  return canvasTexture(c)
-}
-
 function buildingGeometry(
   b: Building,
   walls: Triangles,
@@ -190,6 +125,21 @@ function buildingGeometry(
     indices.push(n + a, n + c, n + d, a, d, c)
     if (base > 0) roofs.triangle(lower[a], lower[d], lower[c], roof)
   }
+  if (base === 0 && rings.length === 1 && n === 4 && top <= 9 &&
+    ['house','detached','semidetached_house','yes'].includes(b.kind)) {
+    const lens = points.map(([x,z],i) => Math.hypot(x-points[(i+1)%4][0],z-points[(i+1)%4][1]))
+    const i = lens[0]+lens[2] < lens[1]+lens[3] ? 0 : 1
+    if (Math.min(lens[i], lens[i+2]) > 3 && Math.max(...lens) < 30) {
+      const eave = (j: number) => upper[(i+j)%4]
+      const rise = Math.min(2.8,(lens[i]+lens[i+2])*0.13)
+      const ridge = (a: number[], b: number[]) => [(a[0]+b[0])/2,top+rise,(a[2]+b[2])/2]
+      const front = ridge(eave(0),eave(1)), back = ridge(eave(2),eave(3))
+      const cover = new THREE.Color(['#73534a','#666d6b','#855b48'][b.id%3])
+      roofs.triangle(eave(0),front,eave(1),wall); roofs.triangle(eave(2),back,eave(3),wall)
+      roofs.triangle(eave(1),front,back,cover); roofs.triangle(eave(1),back,eave(2),cover)
+      roofs.triangle(eave(3),back,front,cover); roofs.triangle(eave(3),front,eave(0),cover)
+    }
+  }
   let start = 0
   for (const [ringNumber, ring] of rings.entries()) {
     const area = ring.reduce((sum, [x, z], i) => {
@@ -206,22 +156,10 @@ function buildingGeometry(
       const floors = Math.max(1, Math.round((b.levels ?? top / 3) - base / 3))
       const uvTop = base === 0 ? floors : (top - base) / 3
       const material = b.kind === 'roof' ? roofs : walls
-      material.triangle(lower[a], upper[a], upper[d], wall, [
-        0,
-        0,
-        0,
-        uvTop,
-        bays,
-        uvTop,
-      ])
-      material.triangle(lower[a], upper[d], lower[d], wall, [
-        0,
-        0,
-        bays,
-        uvTop,
-        bays,
-        0,
-      ])
+      const u = ((b.id + i) % 4) / 4, v = (b.id % 3) / 3
+      const u1 = u + bays / 4, v1 = v + uvTop / 3
+      material.triangle(lower[a], upper[a], upper[d], wall, [u,v,u,v1,u1,v1])
+      material.triangle(lower[a], upper[d], lower[d], wall, [u,v,u1,v1,u1,v])
       // Render the base course and the coping just outside the structural surface.
       const length = Math.hypot(dx, dz)
       const nx = dz / length,
@@ -240,8 +178,31 @@ function buildingGeometry(
         roofs.triangle(bl, tr, br, color)
       }
       if (length > 0.01 && base === 0 && top > 2.4) {
-        band(0, 0.42, new THREE.Color('#9e9c92'))
+        band(0, 0.46, new THREE.Color('#847e71'))
         band(top - 0.18, 0.18, new THREE.Color('#c4c3b7'))
+      }
+      // Cantilevered balconies break up the long elevations of apartment blocks.
+      if (ringNumber === 0 && base === 0 && floors >= 4 && bays >= 4 &&
+        (b.kind === 'apartments' || b.kind === 'residential' || b.kind === 'yes')) {
+        const slab = new THREE.Color('#a8a398')
+        const parapet = new THREE.Color(['#b0a89b','#a7b9ad','#baac9b'][b.id % 3])
+        const vertex = (s: number, out: number, y: number) =>
+          [points[a][0] + dx * s + nx * out, y, points[a][1] + dz * s + nz * out]
+        const quad = (p: number[], q: number[], r: number[], t: number[], tint: THREE.Color) => {
+          roofs.triangle(p,q,r,tint); roofs.triangle(p,r,t,tint)
+        }
+        for (let bay = 1 + b.id % 2; bay < bays - 1; bay += 4) {
+          const left = (bay + 0.10) / bays, right = (bay + 0.91) / bays
+          for (let floor = 1; floor < Math.min(floors, 14); floor++) {
+            const y = floor * top / floors + 0.04
+            const l = vertex(left,0.02,y), r = vertex(right,0.02,y)
+            const f = vertex(left,0.94,y), g = vertex(right,0.94,y)
+            const ft = vertex(left,0.94,y+0.91), gt = vertex(right,0.94,y+0.91)
+            quad(l,r,g,f,slab); quad(f,g,gt,ft,parapet)
+            quad(l,f,ft,vertex(left,0.02,y+0.91),parapet)
+            quad(g,r,vertex(right,0.02,y+0.91),gt,parapet)
+          }
+        }
       }
       indices.push(a, n + a, n + d, a, n + d, d)
     }
@@ -576,9 +537,9 @@ export function cityMaterials() {
     grain: grainTexture(),
     surfaces: new Map(['asphalt','paving','gravel','lawn'].map(k => [k, surfaceTexture(k)])),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
-    panel: facadeTexture('panel'),
-    brick: facadeTexture('brick'),
-    utility: facadeTexture('utility'),
+    panel: surfaceTexture('facade-panel'),
+    brick: surfaceTexture('facade-brick'),
+    utility: surfaceTexture('facade-utility'),
   }
 }
 
