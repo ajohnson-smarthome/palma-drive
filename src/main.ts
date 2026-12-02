@@ -315,7 +315,7 @@ async function start() {
             : car.braking
               ? 'Торможение'
               : 'Движение'
-      ticks.style.setProperty('--fill', Math.min(100, 4 + speed * 0.7) + '%')
+      ticks.style.setProperty('--fill', Math.min(100, 4 + (speed / 170) * 96) + '%')
       if (navigation && city)
         navigation.update(
           pos.x,

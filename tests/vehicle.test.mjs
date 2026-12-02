@@ -43,6 +43,14 @@ test('positive gas travels nose first, then brakes before reversing', (t) => {
   assert.equal(car.body.translation().z, 0)
 })
 
+test('full throttle reaches 100 km/h in four seconds and passes 160 on the straight', (t) => {
+  const { car, drive } = fixture(t)
+  drive(4 / STEP, { gas: true })
+  assert.ok(car.forwardSpeed() * 3.6 >= 100)
+  drive(7 / STEP, { gas: true })
+  assert.ok(car.forwardSpeed() * 3.6 >= 160)
+})
+
 test('right steer changes heading and the rear steps out with the handbrake', (t) => {
   function corner(handbrake) {
     const { car, drive } = fixture(t)

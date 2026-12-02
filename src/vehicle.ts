@@ -107,11 +107,12 @@ export class Vehicle {
     this.rearGrip +=
       ((input.handbrake ? 0.105 : 1) - this.rearGrip) *
       (input.handbrake ? 0.32 : 0.065)
-    const maxSpeed = demand < 0 ? 10 : 51
-    const power = demand < 0 ? 5700 : 11100
-    const thrust = opposing
-      ? 0
-      : demand * power * Math.max(0, 1 - Math.abs(speed) / maxSpeed)
+    const reverseRequested = demand < 0
+    const speedRatio = Math.abs(speed) / (reverseRequested ? 10 : 70)
+    const driveForce = reverseRequested
+      ? 5700 * Math.max(0, 1 - speedRatio)
+      : 13500 * Math.max(0, 1 - speedRatio * speedRatio)
+    const thrust = opposing ? 0 : demand * driveForce
     this.braking = opposing || input.handbrake || (input.gas && input.brake)
     this.reversing = speed < -0.55
     const serviceBrake = opposing || (input.gas && input.brake) ? 68 : 0
