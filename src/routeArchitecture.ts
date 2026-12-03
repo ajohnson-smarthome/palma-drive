@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Building } from './osm'
+import { addResidentialFacade, paintWindows, type Batch } from './residentialFacades'
 
 type Style = 'tower' | 'deli' | 'blueShop' | 'greenBlock'
 const buildings = new Map<number, Style>([
@@ -21,21 +22,11 @@ export const facadeColors = {
   greenBlock: '#f6f6ed',
 }
 
-interface Batch {
-  triangle(
-    a: number[],
-    b: number[],
-    c: number[],
-    tint: THREE.Color,
-    uv?: number[],
-  ): void
-}
-
 // Original lettering and glass: the panorama is only a visual reference.
 export function shopTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
-  canvas.height = 256
+  canvas.height = 512
   const ctx = canvas.getContext('2d')!
   const glass = ctx.createLinearGradient(0, 0, 0, 128)
   glass.addColorStop(0, '#9aafb7')
@@ -66,6 +57,7 @@ export function shopTexture() {
     ctx.font = 'bold 42px Arial'
     ctx.fillText(words, 512, y + 34, 950)
   }
+  paintWindows(ctx)
   const texture = new THREE.CanvasTexture(canvas)
   texture.wrapS = THREE.RepeatWrapping
   texture.colorSpace = THREE.SRGBColorSpace
@@ -82,6 +74,10 @@ export function addRouteFacade(
   const style = routeStyle(b.id)
   // The shop occupies a separately mapped one-storey extension of No. 19k1.
   if (!style || b.id === 575446720) return
+  if (style === 'tower' || style === 'greenBlock') {
+    addResidentialFacade(b, style, datum, solid, glass)
+    return
+  }
   const ring = b.rings[0]
   const winding = Math.sign(
     ring.reduce((s, [x, z], i) => {
@@ -96,8 +92,7 @@ export function addRouteFacade(
       tz = (bz - z) / (len || 1)
     const nx = tz * winding,
       nz = -tx * winding
-    const front =
-      style === 'greenBlock' ? nz > 0.65 : style === 'tower' ? true : nx > 0.7
+    const front = nx > 0.7
     return { x, z, len, tx, tz, nx, nz, front }
   })
   const best = faces.filter((f) => f.front).sort((a, b) => b.len - a.len)[0]
@@ -147,8 +142,8 @@ export function addRouteFacade(
       // Walking along a positively wound outline runs left to right from inside.
       const u = winding > 0 ? repeat : 0,
         v = winding > 0 ? 0 : repeat
-      const bottom = row === 0 ? 0.501 : row === 1 ? 0.252 : 0.001,
-        top = row === 0 ? 0.999 : row === 1 ? 0.498 : 0.248
+      const bottom = row === 0 ? 0.751 : row === 1 ? 0.626 : 0.501,
+        top = row === 0 ? 0.999 : row === 1 ? 0.749 : 0.624
       const tint = new THREE.Color('#ffffff')
       const a = at(l, lo, depth),
         c = at(l, hi, depth),
@@ -157,65 +152,29 @@ export function addRouteFacade(
       glass.triangle(a, c, d, tint, [u, bottom, u, top, v, top])
       glass.triangle(a, d, e, tint, [u, bottom, v, top, v, bottom])
     }
-    if (style === 'tower') {
-      panel(0, f.len, b.top - 0.6, b.top + 0.12, 0.12, '#943e36')
-      if (f.len < 4.5) continue
-      const bays = Math.max(1, Math.round(f.len / 8)),
-        levels = Math.round(b.top / 3)
-      for (let i = 0; i < bays; i++) {
-        const mid = ((i + 0.5) * f.len) / bays,
-          half = Math.min(2.35, (f.len / bays) * 0.34)
-        for (let level = 1; level < levels; level++) {
-          const y = (level * b.top) / levels
-          panel(mid - half, mid + half, y, y + 0.93, 0.31, '#ece7dc')
-          glazed(mid - half, mid + half, y + 0.93, y + 2.68, 0.24, 0, 0.75)
-        }
-      }
-    } else {
-      const tall = style === 'blueShop' ? 2.91 : style === 'deli' ? 3.6 : 2.8
-      glazed(0, f.len, 0.55, tall - 0.38, 0.12, 0, Math.max(0.5, f.len / 8))
-      const fascia =
-        style === 'blueShop'
-          ? '#254982'
-          : style === 'deli'
-            ? '#d7ad52'
-            : '#e2e1ce'
-      panel(0, f.len, tall - 0.38, tall + 0.17, 0.25, fascia)
-      quad(
-        at(0, tall + 0.17, 0.03),
-        at(0, tall + 0.17, 0.6),
-        at(f.len, tall + 0.17, 0.6),
-        at(f.len, tall + 0.17, 0.03),
-        fascia,
+    const tall = style === 'blueShop' ? 2.91 : 3.6
+    glazed(0, f.len, 0.55, tall - 0.38, 0.12, 0, Math.max(0.5, f.len / 8))
+    const fascia = style === 'blueShop' ? '#254982' : '#d7ad52'
+    panel(0, f.len, tall - 0.38, tall + 0.17, 0.25, fascia)
+    quad(
+      at(0, tall + 0.17, 0.03),
+      at(0, tall + 0.17, 0.6),
+      at(f.len, tall + 0.17, 0.6),
+      at(f.len, tall + 0.17, 0.03),
+      fascia,
+    )
+    if (f === best) {
+      const w = Math.min(f.len - 0.25, style === 'deli' ? 12 : 23),
+        l = (f.len - w) / 2
+      glazed(
+        l,
+        l + w,
+        tall - 0.35,
+        tall + 0.14,
+        0.27,
+        style === 'blueShop' ? 1 : 2,
+        1,
       )
-      if (f === best && style !== 'greenBlock') {
-        const w = Math.min(f.len - 0.25, style === 'deli' ? 12 : 23),
-          l = (f.len - w) / 2
-        glazed(
-          l,
-          l + w,
-          tall - 0.35,
-          tall + 0.14,
-          0.27,
-          style === 'blueShop' ? 1 : 2,
-          1,
-        )
-      }
-      if (style === 'greenBlock') {
-        panel(0, f.len, 0, 0.45, 0.12, '#c86747')
-        for (let t = 2.1; t < f.len - 0.8; t += 7.4) {
-          panel(t, t + 0.48, tall, b.top - 0.25, 0.13, '#d36343')
-          for (let floor = 1; floor < 5; floor++)
-            panel(
-              t + 0.48,
-              Math.min(f.len, t + 2.2),
-              floor * 3 + 0.03,
-              floor * 3 + 0.79,
-              0.16,
-              '#60a35a',
-            )
-        }
-      }
     }
   }
 }

@@ -1,3 +1,4 @@
+import { hasStreetElevation } from './residentialFacades'
 import { clearForVergeTree } from './routeTransit'
 import {
   addRouteFacade,
@@ -229,7 +230,11 @@ function buildingGeometry(
       const bays = Math.max(1, Math.round(Math.hypot(dx, dz) / 3.45))
       const floors = Math.max(1, Math.round((b.levels ?? top / 3) - base / 3))
       const uvTop = base === 0 ? floors : (top - base) / 3
-      const material = b.kind === 'roof' ? roofs : walls
+      const length = Math.hypot(dx, dz)
+      const nx = dz / length,
+        nz = -dx / length
+      const streetWall = ringNumber === 0 && hasStreetElevation(b.id, style, nx, nz)
+      const material = b.kind === 'roof' || streetWall ? roofs : walls
       const u = ((b.id + i) % 4) / 4,
         v = (b.id % 3) / 3
       const u1 = u + bays / 4,
@@ -251,9 +256,6 @@ function buildingGeometry(
         v,
       ])
       // Render the base course and the coping just outside the structural surface.
-      const length = Math.hypot(dx, dz)
-      const nx = dz / length,
-        nz = -dx / length
       function band(y: number, h: number, color: THREE.Color) {
         const v = (idx: number, elevation: number) => [
           points[idx][0] + nx * 0.032,
@@ -821,7 +823,7 @@ export function buildTile(
     }
     for (const b of district.buildings)
       if (routeStyle(b.id)) addRouteFacade(b, foundation(b), roof, shop)
-    shop.finish(scene, textures.shop, true)
+    shop.finish(scene, textures.shop, true, { roughness: 0.44 })
     roof.finish(scene, undefined, true)
     for (const key of ['panel', 'brick', 'utility'] as const)
       walls[key].finish(scene, textures[key], true)
