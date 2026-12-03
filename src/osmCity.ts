@@ -1,3 +1,4 @@
+import { addRouteFacade, routeStyle, facadeColors, shopTexture } from './routeArchitecture'
 import { groundHeight, projectGround, routeBounds } from './routeTerrain'
 import * as THREE from 'three'
 import { addTreeCrowns } from './trees'
@@ -136,7 +137,8 @@ function buildingGeometry(
     b.kind === 'garages' || b.kind === 'garage'
       ? ['#c2b8a3', '#adafa3', '#bdac9b']
       : ['#ead7b7', '#dcc4a9', '#c7c4ae', '#e2c9ae', '#d4b5a5', '#ddd8ca']
-  const wall = new THREE.Color(palette[b.id % palette.length])
+  const style = routeStyle(b.id)
+  const wall = new THREE.Color(style ? facadeColors[style] : palette[b.id % palette.length])
   const roof = new THREE.Color(
     ['#898883', '#8f918d', '#9e9990', '#807c79'][b.id % 4],
   )
@@ -238,7 +240,7 @@ function buildingGeometry(
       }
       // Cantilevered balconies break up the long elevations of apartment blocks.
       if (
-        ringNumber === 0 &&
+        !style && ringNumber === 0 &&
         base === 0 &&
         floors >= 4 &&
         bays >= 4 &&
@@ -639,6 +641,7 @@ export function cityMaterials() {
         surfaceTexture(k),
       ]),
     ),
+    shop: shopTexture(),
     trees: surfaceTexture('trees'),
     vegetation: new THREE.TextureLoader().load('./maps/vitebsk/route-vegetation.png'),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
@@ -672,7 +675,7 @@ export function buildTile(
     addressTexture?.dispose()
   }
   try {
-    const curbs = new Triangles(),
+    const shop = new Triangles(),curbs = new Triangles(),
       paint = new Triangles(),
       roof = new Triangles()
     const walls = {
@@ -729,12 +732,14 @@ export function buildTile(
         b.kind === 'garage' || b.kind === 'garages' || b.kind === 'industrial'
       buildingGeometry(
         b,
-        utility ? walls.utility : b.id % 3 === 0 ? walls.brick : walls.panel,
+        utility ? walls.utility : !routeStyle(b.id) && b.id % 3 === 0 ? walls.brick : walls.panel,
         roof,
         world,
         body,
       )
     }
+    for(const b of district.buildings) if(routeStyle(b.id)) addRouteFacade(b,foundation(b),roof,shop)
+    shop.finish(scene,textures.shop,true)
     roof.finish(scene, undefined, true)
     for (const key of ['panel', 'brick', 'utility'] as const)
       walls[key].finish(scene, textures[key], true)
