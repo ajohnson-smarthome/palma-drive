@@ -4,7 +4,7 @@ import type { Building } from './osm'
 type Style = 'tower' | 'deli' | 'blueShop' | 'greenBlock'
 const buildings = new Map<number,Style>([
   [55805452,'tower'],[681487982,'tower'],[681487988,'tower'],[681487996,'tower'],[681488000,'tower'],
-  [260555960,'deli'],[575446720,'blueShop'],[55800180,'greenBlock'],
+  [260555960,'deli'],[575446720,'blueShop'],[108756036,'blueShop'],[55800180,'greenBlock'],
 ])
 export const routeStyle = (id:number) => buildings.get(id)
 export const facadeColors = {tower:'#f4ce74',deli:'#dbb480',blueShop:'#d5c9a9',greenBlock:'#f6f6ed'}
@@ -38,7 +38,8 @@ export function shopTexture() {
 
 export function addRouteFacade(b:Building, datum:number, solid:Batch, glass:Batch) {
   const style=routeStyle(b.id)
-  if(!style)return
+  // The shop occupies a separately mapped one-storey extension of No. 19k1.
+  if(!style || b.id===575446720)return
   const ring=b.rings[0]
   const winding=Math.sign(ring.reduce((s,[x,z],i)=>{
     const next=ring[(i+1)%ring.length];return s+x*next[1]-z*next[0]
@@ -81,7 +82,7 @@ export function addRouteFacade(b:Building, datum:number, solid:Batch, glass:Batc
         }
       }
     }else{
-      const tall=style==='blueShop' ? 3.25 : style==='deli'?3.6:2.8
+      const tall=style==='blueShop' ? 2.91 : style==='deli'?3.6:2.8
       glazed(0,f.len,.55,tall-.38,.12,0,Math.max(.5,f.len/8))
       const fascia=style==='blueShop'?'#254982':style==='deli'?'#d7ad52':'#e2e1ce'
       panel(0,f.len,tall-.38,tall+.17,.25,fascia)

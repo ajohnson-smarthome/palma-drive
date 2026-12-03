@@ -1,5 +1,5 @@
 import { addRouteFacade, routeStyle, facadeColors, shopTexture } from './routeArchitecture'
-import { groundHeight, projectGround, routeBounds } from './routeTerrain'
+import { groundHeight, projectGround, routeBounds, sharedFoundations } from './routeTerrain'
 import * as THREE from 'three'
 import { addTreeCrowns } from './trees'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -116,6 +116,8 @@ function grainTexture() {
 }
 
 function foundation(b:Building) {
+  const anchor=sharedFoundations[b.id]
+  if(anchor)return groundHeight(anchor[0],anchor[1])
   const ring=b.rings[0]
   const x=ring.reduce((sum,p)=>sum+p[0],0)/ring.length
   const z=ring.reduce((sum,p)=>sum+p[1],0)/ring.length
@@ -240,7 +242,7 @@ function buildingGeometry(
       }
       // Cantilevered balconies break up the long elevations of apartment blocks.
       if (
-        !style && ringNumber === 0 &&
+        (!style || b.id===575446720) && ringNumber === 0 &&
         base === 0 &&
         floors >= 4 &&
         bays >= 4 &&
@@ -484,24 +486,8 @@ function addStreetFurniture(
       angle = marker.angle,
       dx = Math.cos(angle),
       dz = Math.sin(angle)
-    if (marker.type === 'crossing') {
-      for (
-        let off = -marker.width / 2 + 0.55;
-        off <= marker.width / 2 - 0.25;
-        off += 0.94
-      )
-        instance(
-          'box',
-          '#e2dcca',
-          x - dz * off,
-          0.018,
-          z + dx * off,
-          2.85,
-          0.016,
-          0.44,
-          -angle,
-        )
-    } else {
+    if (marker.type === 'crossing') continue
+    {
       const traffic = marker.type === 'traffic_signals'
       const point = roadsidePoint(marker, district.roads, footprints, tileSize)
       if (!point) continue
@@ -725,6 +711,17 @@ export function buildTile(
         f = [a[0] - ox, 0.018, a[1] - oz]
       paint.ground(c, d, e, marking)
       paint.ground(c, e, f, marking)
+    }
+    // Conform the whole stripe to the road plane, including stripes across a terrain-cell seam.
+    const stripeColor=new THREE.Color('#e2dcca')
+    for(const marker of district.markers){
+      if(marker.type!=='crossing')continue
+      const [x,z]=marker.p, dx=Math.cos(marker.angle), dz=Math.sin(marker.angle)
+      const point=(along:number,across:number)=>[x+dx*along-dz*across,.024,z+dz*along+dx*across]
+      for(let off=-marker.width/2+.55;off<=marker.width/2-.25;off+=.94){
+        const a=point(-1.425,off-.22),b=point(1.425,off-.22),c=point(1.425,off+.22),d=point(-1.425,off+.22)
+        paint.ground(a,c,b,stripeColor);paint.ground(a,d,c,stripeColor)
+      }
     }
     paint.finish(scene, textures.grain)
     for (const b of district.buildings) {

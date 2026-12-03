@@ -2,6 +2,8 @@
 Run with a local Copernicus DEM 30 GeoTIFF. Pass --satellite to sample Sentinel-2 as well.
 """
 import argparse
+from collections import defaultdict
+import gzip
 import json
 import math
 from pathlib import Path
@@ -34,6 +36,27 @@ def raster_samples(path, x, z, bands, nearest=False):
                          order=0 if nearest else 1,mode='nearest') for band in data])
 
 
+def shared_foundations():
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    groups=defaultdict(list)
+    for path in (ROOT/'public/maps/vitebsk/tiles').glob('*.json.gz'):
+        ix,iz=map(int,path.name.split('.')[0].split('_'))
+        if not (WEST-640 <= ix*640 <= WEST+SIZE and NORTH-640 <= iz*640 <= NORTH+SIZE):
+            continue
+        with gzip.open(path) as source:
+            for building in json.load(source)['buildings']:
+                rings=building['rings']
+                groups[building['id']].append(Polygon(rings[0],rings[1:]))
+    anchors={}
+    for uid,parts in groups.items():
+        if len(parts)<2 or unary_union([p.buffer(3) for p in parts]).geom_type!='Polygon':
+            continue
+        pt=unary_union(parts).centroid
+        anchors[str(uid)]=[round(pt.x,2),round(pt.y,2)]
+    return anchors
+
+
 def elevation(dem):
     step = 40
     axis = np.arange(0, SIZE + 1, step)
@@ -47,7 +70,7 @@ def elevation(dem):
     margin = np.minimum.reduce([x-WEST,WEST+SIZE-x,z-NORTH,NORTH+SIZE-z])
     fade = np.clip(margin/400,0,1)
     heights = np.rint((bare-datum)*100 * fade**2*(3-2*fade)).astype(int)
-    out = dict(x=WEST,z=NORTH,step=step,count=len(axis),datum=datum,cm=heights.ravel().tolist())
+    out = dict(x=WEST,z=NORTH,step=step,count=len(axis),datum=datum,cm=heights.ravel().tolist(),anchors=shared_foundations())
     (ROOT/'src/data/route-height.json').write_text(json.dumps(out,separators=(',',':'))+'\n')
     print('Terrain datum, min and max in metres:',datum,bare.min(),bare.max())
 
