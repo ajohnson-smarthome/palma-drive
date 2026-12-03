@@ -1,4 +1,6 @@
 export type XZ = [number, number]
+// Westbound carriageway on the approach to the turn onto Chkalova.
+export const vitebskStart = { x: -131.83, z: 1703.98, street: 'проспект Строителей' }
 export type Rings = XZ[][]
 export interface Road {
   id: number

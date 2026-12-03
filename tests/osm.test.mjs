@@ -7,6 +7,7 @@ import {
   initialPosition,
   nearestStreet,
   roadsidePoint,
+  vitebskStart,
 } from '../src/osm.ts'
 
 const base = new URL('../public/maps/vitebsk/', import.meta.url)
@@ -18,16 +19,19 @@ const tile = (key) =>
     ).toString(),
   )
 
-test('start on Pravdy points along a real lane inside the city', () => {
-  const roads = ['-1_-1', '0_0', '-1_0', '0_-1'].flatMap((k) => tile(k).roads)
-  const start = initialPosition({ roads })
+test('start on Stroiteley faces the Chkalova junction in a westbound lane', () => {
+  const { x, z, street } = vitebskStart
+  const key = Math.floor(x / index.tileSize) + '_' + Math.floor(z / index.tileSize)
+  const { roads } = tile(key)
+  const start = initialPosition({ roads }, x, z, street)
   const road = nearestStreet(
-    roads.filter((r) => r.name === 'улица Правды'),
+    roads.filter((r) => r.name === 'проспект Строителей'),
     start.x,
     start.z,
   )
   assert.ok(road.distance < road.road.width / 2)
   assert.ok(road.distance > 1)
+  assert.ok(Math.sin(start.heading) < -0.9)
   assert.ok(containsPoint(index.boundary, start.x, start.z))
   assert.ok(
     Math.sin(start.heading) * road.dx - Math.cos(start.heading) * road.dz >

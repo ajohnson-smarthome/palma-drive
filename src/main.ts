@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { Vehicle, STEP } from './vehicle'
 import { DriveClock } from './driveClock'
 import { createCity, spawn as coastalSpawn, streetName } from './city'
-import { initialPosition, containsPoint } from './osm'
+import { initialPosition, containsPoint, vitebskStart } from './osm'
 import { CityStream, loadIndex } from './cityStream'
 import { createNavigation } from './navigation'
 import { carReflections } from './carReflections'
@@ -49,12 +49,13 @@ async function start() {
   world.timestep = STEP
   const mapCanvas = element<HTMLCanvasElement>('map')
   const city = index ? new CityStream(scene, world, index) : null
-  await city?.prime(0, 0)
+  const { x, z, street } = vitebskStart
+  await city?.prime(x, z)
   const drawCoastalMap = city
     ? null
     : makeMap(mapCanvas, createCity(scene, world).panels)
   let spawn = city
-    ? initialPosition({ roads: city.roads })
+    ? initialPosition({ roads: city.roads }, x, z, street)
     : { ...coastalSpawn, heading: 0 }
   const car = new Vehicle(world, spawn, spawn.heading),
     sedan = createSedan()
