@@ -31,7 +31,7 @@ npm run dev
 
 Граница соответствует [объекту OSM 6825777](https://www.openstreetmap.org/relation/6825777). Дорожная сеть и контуры зданий получены из [выгрузки Geofabrik по Беларуси](https://download.geofabrik.de/europe/belarus.html). Единица мира равна метру. Начало местной системы координат находится в точке 55.18708, 30.21654. Ось X направлена на восток, Z — на юг.
 
-Карта занимает 134,77 км². В выгрузке есть 1 320 разных названий улиц и проездов. Геометрия хранится в `public/maps/vitebsk/` вместе с индексом для навигации. Район вокруг маршрута Строителей → Чкалова → Московский использует сглаженные высоты Copernicus GLO-30. Модель плавно переходит в плоскость остальной карты. Высота зданий берётся из указанных в OSM метров или этажности, при отсутствии этих сведений применяется оценка. Четыре адреса на маршруте моделировались по уличным панорамам. На мини-карте и большой карте виден локальный спутниковый снимок Sentinel-2. Пассажирские платформы и пути Московского проспекта нанесены по OSM. [Источники и условия использования](public/art/map-sources.html).
+Карта занимает 134,77 км². В выгрузке есть 1 320 разных названий улиц и проездов. Геометрия хранится в `public/maps/vitebsk/` вместе с индексом для навигации. Для проспекта Строителей, улицы Чкалова и Московского проспекта на всём протяжении добавлены уличные фасады. Учитываются 389 уникальных зданий и секций, включая видимые издалека высотки. Объекты с обеих сторон улицы получают окна, балконы, витрины и вывески с учётом назначения. Отдельные ориентиры уточнены по панорамам. Высоты зданий определяются по данным OSM, при их отсутствии применяется оценка. Рельеф Copernicus GLO-30 и снимки Sentinel-2 для карты покрывают квадрат 8 × 8 км. Вдоль улиц и у перекрёстков отмечены 95 пассажирских платформ. [Сравнение из игры](docs/vitebsk-three-streets.webp). [Источники и условия использования](public/art/map-sources.html).
 
 Данные карты и производный набор распространяются под [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 
@@ -44,6 +44,8 @@ curl -fL https://download.geofabrik.de/europe/belarus/belarus-261201.osm.pbf -o 
 curl -fL -A 'PalmaDrive/0.1 local map import' 'https://nominatim.openstreetmap.org/lookup?osm_ids=R6825777&format=geojson&polygon_geojson=1' -o boundary.geojson
 osmium extract --bbox 30.061,55.121,30.337,55.325 --strategy smart --set-bounds belarus.osm.pbf -o vitebsk.osm.pbf
 python scripts/import_vitebsk.py vitebsk.osm.pbf boundary.geojson
+python scripts/street_frontages.py vitebsk.osm.pbf
+python scripts/route_stops.py vitebsk.osm.pbf
 ```
 
 `npm test` проверяет физику, скорость и навигацию. `npm run build` проверяет типы и собирает игру и карту в `dist/`.

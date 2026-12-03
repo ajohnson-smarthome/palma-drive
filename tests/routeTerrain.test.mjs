@@ -5,6 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import {
   groundHeight,
   projectGround,
+  routeBounds,
   terrainMesh,
 } from '../src/routeTerrain.ts'
 
@@ -42,15 +43,15 @@ test('street surfaces and markings follow each collision triangle through corner
   }
 })
 
-test('Rapier and the visible road agree to a centimetre throughout the pilot', async () => {
+test('Rapier and the visible road agree to a centimetre across the complete three-street terrain', async () => {
   await RAPIER.init()
   const w = new RAPIER.World({ x: 0, y: -9.81, z: 0 }),
     mesh = terrainMesh()
   try {
     w.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices))
     w.step()
-    for (let x = -1277; x < 1280; x += 81)
-      for (let z = 3; z < 2560; z += 77) {
+    for (let x = routeBounds.west + 3; x < routeBounds.west + routeBounds.size; x += 157)
+      for (let z = routeBounds.north + 3; z < routeBounds.north + routeBounds.size; z += 163) {
         const ray = new RAPIER.Ray({ x, y: 200, z }, { x: 0, y: -1, z: 0 })
         const hit = w.castRay(ray, 210, true)
         assert.ok(

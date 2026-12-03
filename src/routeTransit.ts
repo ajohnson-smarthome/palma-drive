@@ -3,26 +3,38 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import transit from './data/route-transit.json' with { type: 'json' }
 import { groundHeight, projectGround } from './routeTerrain.ts'
 
-const railSegments = transit.tracks.flatMap((t) =>
-  t.points.slice(1).map((b, i) => [t.points[i], b]),
-)
-
-export function clearForVergeTree(x: number, z: number) {
-  if (x < -525 || x > 545 || z < 535 || z > 1800) return true
-  if (
-    transit.stops.some(
-      (s) => Math.hypot(x - s.x, z - s.z) < (s.shelter ? 4 : 2.8),
-    )
+// Test only obstacles in the tree's 64 m cell, including segments crossing cell edges.
+type Clearance = { ax: number; az: number; dx: number; dz: number; radius: number }
+const clearanceCells = new Map<string, Clearance[]>()
+function indexClearance(ax: number, az: number, bx: number, bz: number, radius: number) {
+  const obstacle = { ax, az, dx: bx - ax, dz: bz - az, radius }
+  for (
+    let i = Math.floor((Math.min(ax, bx) - radius) / 64);
+    i <= Math.floor((Math.max(ax, bx) + radius) / 64);
+    i++
   )
-    return false
-  return !railSegments.some(([[ax, az], [bx, bz]]) => {
-    const dx = bx - ax,
-      dz = bz - az
-    const t = Math.max(
-      0,
-      Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)),
-    )
-    return Math.hypot(x - ax - t * dx, z - az - t * dz) < 2.85
+    for (
+      let j = Math.floor((Math.min(az, bz) - radius) / 64);
+      j <= Math.floor((Math.max(az, bz) + radius) / 64);
+      j++
+    ) {
+      const key = i + '_' + j
+      if (!clearanceCells.has(key)) clearanceCells.set(key, [])
+      clearanceCells.get(key)!.push(obstacle)
+    }
+}
+for (const s of transit.stops) indexClearance(s.x, s.z, s.x, s.z, s.shelter ? 4 : 2.8)
+for (const track of transit.tracks)
+  for (let i = 1; i < track.points.length; i++) {
+    const [x, z] = track.points[i - 1],
+      [bx, bz] = track.points[i]
+    indexClearance(x, z, bx, bz, 2.85)
+  }
+export function clearForVergeTree(x: number, z: number) {
+  const obstacles = clearanceCells.get(Math.floor(x / 64) + '_' + Math.floor(z / 64))
+  return !obstacles?.some(({ ax, az, dx, dz, radius }) => {
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+    return Math.hypot(x - ax - t * dx, z - az - t * dz) < radius
   })
 }
 
@@ -30,27 +42,16 @@ function addTracks(group: THREE.Group, gravel: THREE.Texture) {
   const bed: number[] = [],
     rail: number[] = [],
     head: number[] = []
-  function ribbon(
-    points: number[][],
-    offset: number,
-    width: number,
-    y: number,
-    buffer: number[],
-  ) {
+  function ribbon(points: number[][], offset: number, width: number, y: number, buffer: number[]) {
     const rows = points.map(([x, z], i) => {
       const prev = points[Math.max(0, i - 1)],
         next = points[Math.min(points.length - 1, i + 1)]
       const len = Math.hypot(next[0] - prev[0], next[1] - prev[1]) || 1
       const nx = -(next[1] - prev[1]) / len,
         nz = (next[0] - prev[0]) / len
-      return [offset - width / 2, offset + width / 2].map((s) => [
-        x + nx * s,
-        y,
-        z + nz * s,
-      ])
+      return [offset - width / 2, offset + width / 2].map((s) => [x + nx * s, y, z + nz * s])
     })
-    const append = (a: number[], b: number[], c: number[]) =>
-      buffer.push(...a, ...b, ...c)
+    const append = (a: number[], b: number[], c: number[]) => buffer.push(...a, ...b, ...c)
     for (let i = 1; i < rows.length; i++) {
       const [a, b] = rows[i - 1],
         [d, c] = rows[i]
@@ -73,10 +74,7 @@ function addTracks(group: THREE.Group, gravel: THREE.Texture) {
   ] as const) {
     if (!positions.length) continue
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(positions, 3),
-    )
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     if (map) {
       const uv: number[] = []
       for (let i = 0; i < positions.length; i += 3)
@@ -137,28 +135,75 @@ function signTexture(name: string, tram: boolean) {
   return map
 }
 
-export function addRouteTransit(
-  scene: THREE.Scene,
-  world: RAPIER.World,
-  gravel: THREE.Texture,
-) {
+export function addRouteTransit(scene: THREE.Scene, world: RAPIER.World, gravel: THREE.Texture) {
   const group = new THREE.Group(),
     cube = new THREE.BoxGeometry()
   const signs = new Map<string, THREE.MeshStandardMaterial>()
   const frames: { m: THREE.Matrix4; c: THREE.Color }[] = [],
     windows: THREE.Matrix4[] = []
   const transform = new THREE.Object3D()
+  // The two industrial railway spans are above the eastern carriageways of Stroiteley.
+  for (const bridge of transit.bridges) {
+    const [ax, az] = bridge.start,
+      [bx, bz] = bridge.end
+    const dx = bx - ax,
+      dz = bz - az,
+      length = Math.hypot(dx, dz),
+      yaw = Math.atan2(dx, dz)
+    const deck =
+      Math.max(
+        groundHeight(ax, az),
+        groundHeight(bx, bz),
+        groundHeight((ax + bx) / 2, (az + bz) / 2),
+      ) + 6.5
+    function beam(
+      along: number,
+      across: number,
+      y: number,
+      width: number,
+      height: number,
+      depth: number,
+      color: string,
+    ) {
+      transform.position.set(
+        ax + (dx / length) * along + (dz / length) * across,
+        y,
+        az + (dz / length) * along - (dx / length) * across,
+      )
+      transform.rotation.set(0, yaw, 0)
+      transform.scale.set(width, height, depth)
+      transform.updateMatrix()
+      frames.push({ m: transform.matrix.clone(), c: new THREE.Color(color) })
+    }
+    function supportCollider(along: number, y: number, width: number, height: number, depth: number) {
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
+          .setTranslation(ax + (dx / length) * along, y, az + (dz / length) * along)
+          .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }),
+      )
+    }
+    beam(length / 2, 0, deck, bridge.width, 0.9, length, '#9c9c94')
+    supportCollider(length / 2, deck, bridge.width, 0.9, length)
+    for (const side of [-1, 1]) {
+      const edge = side * (bridge.width / 2 - 0.12)
+      beam(length / 2, edge, deck - 0.45, 0.28, 1.05, length, '#747b7b')
+      beam(length / 2, edge, deck + 1.38, 0.09, 0.09, length, '#697b79')
+      beam(length / 2, side * 0.76, deck + 0.51, 0.09, 0.13, length, '#716c65')
+      for (let d = 1; d < length; d += 3) beam(d, edge, deck + 0.9, 0.08, 0.94, 0.08, '#798884')
+    }
+    for (const d of [1, length - 1]) {
+      const y = groundHeight(ax + (dx / length) * d, az + (dz / length) * d)
+      beam(d, 0, (deck + y) / 2, bridge.width - 0.5, deck - y, 1.2, '#9a9b91')
+      supportCollider(d, (deck + y) / 2, bridge.width - 0.5, deck - y, 1.2)
+    }
+  }
   for (const st of transit.stops) {
     if ('mapOnly' in st && st.mapOnly) continue
     const y = groundHeight(st.x, st.z),
       s = Math.sin(st.yaw),
       c = Math.cos(st.yaw)
     const position = (along: number, up: number, out: number) =>
-      new THREE.Vector3(
-        st.x + c * along + s * out,
-        y + up,
-        st.z - s * along + c * out,
-      )
+      new THREE.Vector3(st.x + c * along + s * out, y + up, st.z - s * along + c * out)
     const box = (
       along: number,
       up: number,
@@ -174,15 +219,12 @@ export function addRouteTransit(
       transform.scale.set(w, h, d)
       transform.updateMatrix()
       if (glass) windows.push(transform.matrix.clone())
-      else
-        frames.push({ m: transform.matrix.clone(), c: new THREE.Color(color) })
+      else frames.push({ m: transform.matrix.clone(), c: new THREE.Color(color) })
     }
     const frame = '#515d60'
     if (st.shelter) {
-      for (const x of [-1.91, 0, 1.91])
-        box(x, 1.22, -0.69, 0.085, 2.44, 0.085, frame)
-      for (const x of [-0.95, 0.95])
-        box(x, 1.29, -0.69, 1.81, 1.83, 0.037, '', true)
+      for (const x of [-1.91, 0, 1.91]) box(x, 1.22, -0.69, 0.085, 2.44, 0.085, frame)
+      for (const x of [-0.95, 0.95]) box(x, 1.29, -0.69, 1.81, 1.83, 0.037, '', true)
       box(-1.91, 1.29, -0.14, 0.045, 1.82, 1.02, '', true)
       box(0, 2.53, 0, 4.17, 0.13, 1.62, '#65777c')
       box(0, 2.43, 0.76, 4.14, 0.12, 0.065, '#91a2a7')
@@ -199,10 +241,8 @@ export function addRouteTransit(
       )
     }
     if (st.bench) {
-      for (const x of [-0.75, 0.75])
-        box(x, 0.22, -0.31, 0.082, 0.44, 0.35, frame)
-      for (const z of [-0.48, -0.33, -0.18])
-        box(0, 0.47, z, 1.9, 0.073, 0.12, '#9e7452')
+      for (const x of [-0.75, 0.75]) box(x, 0.22, -0.31, 0.082, 0.44, 0.35, frame)
+      for (const z of [-0.48, -0.33, -0.18]) box(0, 0.47, z, 1.9, 0.073, 0.12, '#9e7452')
     }
     const along = st.shelter ? 1.86 : 0
     box(along, 1.55, 0.02, 0.082, 3.1, 0.082, frame)

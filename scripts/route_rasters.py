@@ -1,4 +1,4 @@
-"""Prepare georeferenced pilot data. Requires rasterio, scipy, pyproj, Shapely, Pillow and numpy.
+"""Prepare georeferenced terrain and imagery for the three full streets. Requires rasterio, scipy, pyproj, Shapely, Pillow and numpy.
 Run with a local Copernicus DEM 30 GeoTIFF. Pass --satellite to sample Sentinel-2 as well.
 """
 
@@ -16,7 +16,7 @@ from rasterio.windows import Window
 from scipy.ndimage import gaussian_filter, map_coordinates, percentile_filter
 
 ROOT = Path(__file__).resolve().parents[1]
-WEST, NORTH, SIZE = -1280, 0, 2560
+WEST, NORTH, SIZE = -1920, -640, 8000
 LAT, LON = 55.18708, 30.21654
 phi = math.radians(LAT)
 k = 1 - 0.00669437999014 * math.sin(phi) ** 2

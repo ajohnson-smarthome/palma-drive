@@ -1,7 +1,6 @@
 """Extract named passenger platforms beside the Stroiteley–Chkalova–Moskovsky drive."""
 
 import argparse
-import gzip
 import math
 import json
 from pathlib import Path
@@ -9,18 +8,22 @@ from pathlib import Path
 import osmium
 from shapely.ops import unary_union
 from shapely.geometry import LineString, Point, Polygon, box
+from street_frontages import read_tiles, road_network
 
 from import_vitebsk import LAT, LON, _east, _south
 
-ROUTE = LineString([(-132, 1704), (-195, 1685), (-216, 1650), (-23, 765), (233, 846)])
+PILOT = LineString([(-132, 1704), (-195, 1685), (-216, 1650), (-23, 765), (233, 846)])
 
 
 class Platforms(osmium.SimpleHandler):
-    def __init__(self):
+    def __init__(self, street_area):
         super().__init__()
+        self.stop_area = street_area.buffer(72).union(PILOT.buffer(140))
+        self.track_area = street_area.buffer(60).union(box(-520, 540, 540, 1020))
         self.stops = []
         self.shelters = []
         self.tracks = []
+        self.bridges = []
 
     def inspect(self, obj, kind):
         tags = obj.tags
@@ -49,7 +52,7 @@ class Platforms(osmium.SimpleHandler):
                 if len(coords) > 3 and coords[0] == coords[-1]
                 else LineString(coords)
             ).centroid
-        if ROUTE.distance(p) > 140:
+        if not self.stop_area.covers(p):
             return
         if shelter:
             self.shelters.append(p)
@@ -72,6 +75,16 @@ class Platforms(osmium.SimpleHandler):
 
     def way(self, w):
         self.inspect(w, "way")
+        if w.id in (824643094, 824643095) and w.tags.get("man_made") == "bridge":
+            corners = [((n.lon-LON)*_east, (LAT-n.lat)*_south) for n in w.nodes]
+            rect = list(Polygon(corners).minimum_rotated_rectangle.exterior.coords)[:4]
+            if math.dist(rect[0], rect[1]) > math.dist(rect[1], rect[2]):
+                rect = rect[1:] + rect[:1]
+            def midpoint(a, b):
+                return [round((x+y)/2, 2) for x, y in zip(a, b)]
+            self.bridges.append(dict(id=w.id, start=midpoint(rect[0],rect[1]),
+                                     end=midpoint(rect[2],rect[3]), width=round(math.dist(rect[0],rect[1]),2)))
+
         if w.tags.get("railway") != "tram":
             return
         line = LineString(
@@ -80,7 +93,7 @@ class Platforms(osmium.SimpleHandler):
                 for n in w.nodes
             ]
         )
-        portion = line.intersection(box(-520, 540, 540, 1020))
+        portion = line.intersection(self.track_area)
         if portion.is_empty:
             return
         for part in getattr(portion, "geoms", [portion]):
@@ -95,7 +108,9 @@ class Platforms(osmium.SimpleHandler):
 
 
 def extract(pbf):
-    data = Platforms()
+    network = road_network()
+    street_area = unary_union([lanes for _, lanes in network.values()])
+    data = Platforms(street_area)
     data.apply_file(str(pbf), locations=True)
     result = []
     for stop in sorted(data.stops, key=lambda s: s["source"]):
@@ -116,28 +131,16 @@ def extract(pbf):
             nearby["bench"] |= stop["bench"]
         else:
             result.append(stop)
-    tiles = Path(__file__).resolve().parents[1] / "public/maps/vitebsk/tiles"
-    hard = []
-    walls = []
-    roads = []
-    for ix in (-1, 0):
-        for iz in (0, 1, 2):
-            with gzip.open(tiles / f"{ix}_{iz}.json.gz") as src:
-                tile = json.load(src)
-            for surface in tile["surfaces"]:
-                if surface["kind"] in ("asphalt", "service"):
-                    hard.extend(Polygon(r[0], r[1:]) for r in surface["polygons"])
-            walls.extend(
-                Polygon(b["rings"][0], b["rings"][1:])
-                for b in tile["buildings"]
-                if b["base"] < 3
-            )
-            roads.extend(
-                LineString(r["points"])
-                for r in tile["roads"]
-                if r.get("name")
-                in ("проспект Строителей", "улица Чкалова", "Московский проспект")
-            )
+    hard, walls = [], []
+    roads = [line for line, _ in network.values()]
+    for path, tile in read_tiles():
+        ix, iz = map(int, path.name.split(".")[0].split("_"))
+        if not data.stop_area.intersects(box(ix*640, iz*640, (ix+1)*640, (iz+1)*640)):
+            continue
+        for surface in tile["surfaces"]:
+            if surface["kind"] in ("asphalt", "service"):
+                hard.extend(Polygon(r[0], r[1:]) for r in surface["polygons"])
+        walls.extend(Polygon(b["rings"][0], b["rings"][1:]) for b in tile["buildings"] if b["base"] < 3)
     pavement = unary_union(hard)
     for st in result:
         pt = Point(st["x"], st["z"])
@@ -178,7 +181,7 @@ def extract(pbf):
             for line in getattr(clear, "geoms", [clear])
             if line.geom_type == "LineString" and line.length > 1
         ]
-    return dict(stops=result, tracks=data.tracks)
+    return dict(stops=result, tracks=data.tracks, bridges=data.bridges)
 
 
 if __name__ == "__main__":

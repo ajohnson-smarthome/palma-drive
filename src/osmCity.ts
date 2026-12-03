@@ -1,3 +1,5 @@
+import { addStreetRoof } from './streetRoofs'
+import { addFrontage, facesStreet, frontageFinish, frontageFor, frontageSignsTexture } from './streetFrontages'
 import { hasStreetElevation } from './residentialFacades'
 import { clearForVergeTree } from './routeTransit'
 import {
@@ -166,11 +168,13 @@ function buildingGeometry(
       ? ['#c2b8a3', '#adafa3', '#bdac9b']
       : ['#ead7b7', '#dcc4a9', '#c7c4ae', '#e2c9ae', '#d4b5a5', '#ddd8ca']
   const style = routeStyle(b.id)
+  const frontage = !style || b.id === 575446720 ? frontageFor(b.id) : undefined
+  const streetFinish = frontage && frontageFinish(b, frontage)
   const wall = new THREE.Color(
-    style ? facadeColors[style] : palette[b.id % palette.length],
+    streetFinish?.[0] ?? (style ? facadeColors[style] : palette[b.id % palette.length]),
   )
   const roof = new THREE.Color(
-    ['#898883', '#8f918d', '#9e9990', '#807c79'][b.id % 4],
+    frontage?.roof ?? ['#898883', '#8f918d', '#9e9990', '#807c79'][b.id % 4],
   )
   const datum = foundation(b)
   const lower = points.map(([x, z]) => [
@@ -179,6 +183,7 @@ function buildingGeometry(
       z,
     ]),
     upper = points.map(([x, z]) => [x, top + datum, z])
+  if (frontage) addStreetRoof(b, frontage.kind, points, faces, top + datum, roofs)
   const indices: number[] = []
   for (const [a, d, c] of faces) {
     roofs.triangle(upper[a], upper[c], upper[d], roof)
@@ -233,7 +238,7 @@ function buildingGeometry(
       const length = Math.hypot(dx, dz)
       const nx = dz / length,
         nz = -dx / length
-      const streetWall = ringNumber === 0 && hasStreetElevation(b.id, style, nx, nz)
+      const streetWall = ringNumber === 0 && (hasStreetElevation(b.id, style, nx, nz) || (frontage && (frontage.kind === 'church' || facesStreet(frontage, nx, nz))))
       const material = b.kind === 'roof' || streetWall ? roofs : walls
       const u = ((b.id + i) % 4) / 4,
         v = (b.id % 3) / 3
@@ -275,7 +280,7 @@ function buildingGeometry(
       }
       // Cantilevered balconies break up the long elevations of apartment blocks.
       if (
-        (!style || b.id === 575446720) &&
+        !streetWall && (!style || b.id === 575446720) &&
         ringNumber === 0 &&
         base === 0 &&
         floors >= 4 &&
@@ -687,6 +692,7 @@ export function cityMaterials() {
       ]),
     ),
     shop: shopTexture(),
+    frontageSigns: frontageSignsTexture(),
     trees: surfaceTexture('trees'),
     vegetation: new THREE.TextureLoader().load(
       './maps/vitebsk/route-vegetation.png',
@@ -723,6 +729,7 @@ export function buildTile(
   }
   try {
     const shop = new Triangles(),
+      frontageSigns = new Triangles(),
       curbs = new Triangles(),
       paint = new Triangles(),
       roof = new Triangles()
@@ -806,7 +813,9 @@ export function buildTile(
       }
     }
     paint.finish(scene, textures.grain)
-    for (const b of district.buildings) {
+    for (const mapped of district.buildings) {
+      // At St Andrew's the mapped height includes the roof and gilded cupola.
+      const b = mapped.id === 59959096 ? { ...mapped, top: 5.85, levels: 1 } : mapped
       const utility =
         b.kind === 'garage' || b.kind === 'garages' || b.kind === 'industrial'
       buildingGeometry(
@@ -820,9 +829,15 @@ export function buildTile(
         world,
         body,
       )
+      const style = routeStyle(b.id)
+      if (style && b.id !== 575446720) {
+        addRouteFacade(b, foundation(b), roof, shop)
+      } else {
+        const frontage = frontageFor(b.id)
+        if (frontage) addFrontage(b, frontage, foundation(b), roof, shop, frontageSigns)
+      }
     }
-    for (const b of district.buildings)
-      if (routeStyle(b.id)) addRouteFacade(b, foundation(b), roof, shop)
+    frontageSigns.finish(scene, textures.frontageSigns, false, { alphaTest: 0.42 })
     shop.finish(scene, textures.shop, true, { roughness: 0.44 })
     roof.finish(scene, undefined, true)
     for (const key of ['panel', 'brick', 'utility'] as const)

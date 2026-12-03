@@ -190,7 +190,16 @@ class Features(osmium.SimpleHandler):
         except (RuntimeError, osmium.InvalidLocationError):
             self.bad_geometries += 1
             return Polygon()
-        return affine_transform(shapely.from_wkb(bytes.fromhex(data)), MATRIX)
+        geom = shapely.from_wkb(bytes.fromhex(data))
+        if isinstance(item, osmium.osm.Area) and item.id == 55800380:
+            # Node 306314586 v6 gives this shed a 277 m spike across Stroiteley.
+            # Restore v5 only on this footprint and only for that observed coordinate.
+            def restore_corner(coords):
+                displaced = np.all(np.abs(coords - [30.2447754, 55.1692327]) < 1e-8, axis=1)
+                coords[displaced] = [30.2433597, 55.1668797]
+                return coords
+            geom = shapely.transform(geom, restore_corner)
+        return affine_transform(geom, MATRIX)
 
     def area(self, area):
         tags = area.tags

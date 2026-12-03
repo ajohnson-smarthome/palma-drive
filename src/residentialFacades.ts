@@ -131,8 +131,9 @@ function elevation(a: XZ, b: XZ, winding: number, datum: number, solid: Batch, g
     y0: number,
     x1: number,
     y1: number,
+    color = '#ffffff',
   ) {
-    const tint = new THREE.Color('#ffffff')
+    const tint = new THREE.Color(color)
     const u = (winding < 0 ? x0 : x1) / 1024,
       v = (winding < 0 ? x1 : x0) / 1024
     const bottom = 1 - y1 / 512,
@@ -152,11 +153,12 @@ function elevation(a: XZ, b: XZ, winding: number, datum: number, solid: Batch, g
     depth: number,
     panes: number,
     seed: number,
+    color = '#ffffff',
   ) {
     const width = (r - l) / panes
     for (let i = 0; i < panes; i++) {
       const x = (Math.abs(seed + i * 5) % 7) * 128
-      tile(l + i * width, l + (i + 1) * width, lo, hi, depth, x + 1, 257, x + 127, 511)
+      tile(l + i * width, l + (i + 1) * width, lo, hi, depth, x + 1, 257, x + 127, 511, color)
     }
   }
   function entrance(mid: number, pharmacy: boolean) {
@@ -181,9 +183,20 @@ function elevation(a: XZ, b: XZ, winding: number, datum: number, solid: Batch, g
       quad(point(x, base, depth + 0.12), ridge, back, point(x, base, -2.1), '#944b40')
     windows(middle - 0.4, middle + 0.4, base + 0.12, base + 0.69, depth + 0.025, 1, 6)
   }
-  return { length, nx, nz, panel, bay, windows, gable, entrance }
+  return { length, nx, nz, point, panel, bay, windows, gable, entrance, winding }
 }
-type Elevation = ReturnType<typeof elevation>
+export type Elevation = ReturnType<typeof elevation>
+
+export function streetElevations(b: Building, datum: number, solid: Batch, glass: Batch) {
+  const ring = facadeCorners(b.rings[0])
+  const area = ring.reduce((sum, [x, z], i) => {
+    const [bx, bz] = ring[(i + 1) % ring.length]
+    return sum + x * bz - bx * z
+  }, 0)
+  return ring.map((a, i) =>
+    elevation(a, ring[(i + 1) % ring.length], Math.sign(area), datum, solid, glass),
+  )
+}
 
 function towerFront(f: Elevation, b: Building) {
   if (f.length < 2) return
@@ -296,13 +309,7 @@ export function addResidentialFacade(
   glass: Batch,
 ) {
   const ring = facadeCorners(b.rings[0])
-  const area = ring.reduce((s, [x, z], i) => {
-    const next = ring[(i + 1) % ring.length]
-    return s + x * next[1] - z * next[0]
-  }, 0)
-  for (let i = 0; i < ring.length; i++) {
-    const next = ring[(i + 1) % ring.length]
-    const f = elevation(ring[i], next, Math.sign(area), datum, solid, glass)
+  for (const f of streetElevations(b, datum, solid, glass)) {
     if (!hasStreetElevation(b.id, style, f.nx, f.nz)) continue
     if (style === 'tower') towerFront(f, b)
     else moscowFront(f, b)
