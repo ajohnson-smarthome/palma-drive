@@ -1,3 +1,4 @@
+import { groundHeight } from './routeTerrain.ts'
 export type XZ = [number, number]
 // Westbound carriageway on the approach to the turn onto Chkalova.
 export const vitebskStart = { x: -131.83, z: 1703.98, street: 'проспект Строителей' }
@@ -87,7 +88,7 @@ export function initialPosition(
   const offset = hit.road.width * (0.5 - 0.5 / hit.road.lanes)
   return {
     x: hit.point[0] - dz * offset,
-    y: 0.515,
+    y: groundHeight(hit.point[0] - dz * offset,hit.point[1] + dx * offset) + 0.515,
     z: hit.point[1] + dx * offset,
     heading: Math.atan2(dx, -dz),
   }

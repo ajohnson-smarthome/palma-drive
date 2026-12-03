@@ -1,3 +1,4 @@
+import { groundHeight } from './routeTerrain'
 import * as THREE from 'three'
 import type { XZ } from './osm'
 
@@ -45,7 +46,7 @@ export function addTreeCrowns(
     const conifer = random() < 0.13,
       h = 6.2 + random() * 5.2
     const w = h * (conifer ? 1.17 : 0.86 + random() * 0.24)
-    transform.position.set(x, 0, z)
+    transform.position.set(x, groundHeight(x,z), z)
     transform.scale.set(w, h, w)
     transform.rotation.y = random() * Math.PI * 2
     transform.updateMatrix()

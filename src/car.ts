@@ -491,19 +491,18 @@ export function createSedan() {
     root,
     finishes: [paint, smoked, metal],
     contact,
-    groundShadow() {
-      contact.position.set(root.position.x, 0.027, root.position.z)
-      contact.rotation.y = Math.atan2(
-        2 *
-          (root.quaternion.w * root.quaternion.y +
-            root.quaternion.x * root.quaternion.z),
-        1 - 2 * (root.quaternion.y ** 2 + root.quaternion.x ** 2),
-      )
-      contact.material.opacity = THREE.MathUtils.clamp(
-        1.55 - root.position.y,
-        0,
-        1,
-      )
+    groundShadow(height=0, sample?: (x:number,z:number)=>number) {
+      const {x,z}=root.position
+      contact.position.set(x,height+0.033,z)
+      contact.rotation.set(-Math.PI/2,0,0,'YXZ')
+      const yaw=Math.atan2(2*(root.quaternion.w*root.quaternion.y+root.quaternion.x*root.quaternion.z),
+        1-2*(root.quaternion.y**2+root.quaternion.x**2))
+      contact.rotation.y=yaw
+      if(sample){
+        const normal=new THREE.Vector3((sample(x-1,z)-sample(x+1,z))/2,1,(sample(x,z-1)-sample(x,z+1))/2).normalize()
+        contact.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal))
+      }
+      contact.material.opacity=THREE.MathUtils.clamp(1.55+height-root.position.y,0,1)
     },
     sync(car: Vehicle) {
       root.position.copy(car.body.translation())

@@ -33,8 +33,8 @@ export async function addScenery(scene: THREE.Scene, coastal: boolean) {
   const up = direction.clone().cross(across)
   const target = new THREE.Vector3()
   const texel = 130 / sun.shadow.mapSize.x
-  return function follow(x: number, z: number) {
-    target.set(x, 0, z)
+  return function follow(x: number, z: number, y=0) {
+    target.set(x, y, z)
     const u = target.dot(across),
       v = target.dot(up)
     target.addScaledVector(across, Math.round(u / texel) * texel - u)

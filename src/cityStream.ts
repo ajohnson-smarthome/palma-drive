@@ -1,3 +1,4 @@
+import { terrainMesh } from './routeTerrain'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { buildTile, cityMaterials } from './osmCity'
@@ -83,6 +84,8 @@ export class CityStream {
         .setTranslation(center.x, -0.5, center.y)
         .setFriction(0.85),
     )
+    const terrain=terrainMesh()
+    world.createCollider(RAPIER.ColliderDesc.trimesh(terrain.positions,terrain.indices).setFriction(0.85))
     const horizon = new THREE.Mesh(
       new THREE.PlaneGeometry(size.x + 2200, size.y + 2200),
       new THREE.MeshStandardMaterial({ color: '#9faa8b', roughness: 1 }),

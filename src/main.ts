@@ -1,3 +1,4 @@
+import { groundHeight } from './routeTerrain'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Vehicle, STEP } from './vehicle'
@@ -112,7 +113,7 @@ async function start() {
         throw new Error('Выбери точку чуть дальше от края дороги')
       // Newly streamed geometry may not have reached Rapier's broad phase while the map is open.
       const hull = new RAPIER.Cuboid(0.91, 0.36, 2.17)
-      const center = { x: start.x, y: 0.92, z: start.z }
+      const center = { x: start.x, y: start.y + 0.405, z: start.z }
       const rotation = {
         x: 0,
         y: -Math.sin(start.heading / 2),
@@ -296,15 +297,16 @@ async function start() {
         }
       }
     }
-    if (bodyPosition.y < -5) restart()
+    if (bodyPosition.y < (city ? groundHeight(bodyPosition.x,bodyPosition.z) : 0) - 5) restart()
     sedan.sync(car)
     sedan.root.position.lerp(oldPosition, 1 - alpha)
     sedan.root.quaternion.slerp(oldRotation, 1 - alpha)
-    sedan.groundShadow()
     const pos = sedan.root.position
+    const groundY = city ? groundHeight(pos.x,pos.z) : 0
+    sedan.groundShadow(groundY,city ? groundHeight : undefined)
     camera.update(world, car, pos, delta, snap)
     snap = false
-    followSun(pos.x, pos.z)
+    followSun(pos.x, pos.z, groundY)
     if (lastHUD < 0 || time - lastHUD >= 65) {
       const speed = Math.round(speedKmh)
       speedText.textContent = String(speed)
