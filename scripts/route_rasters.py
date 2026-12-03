@@ -52,7 +52,36 @@ def elevation(dem):
     print('Terrain datum, min and max in metres:',datum,bare.min(),bare.max())
 
 
+def satellite():
+    from PIL import Image
+    from scipy.ndimage import binary_dilation
+    axis = np.arange(5, SIZE, 10)
+    x,z = np.meshgrid(WEST+axis,NORTH+axis)
+    def scene(month,date):
+        asset=f'https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/35/U/PB/2024/{month}/S2B_35UPB_{date}_0_L2A/'
+        def get(name,bands=[1]):
+            return raster_samples('/vsicurl/'+asset+name+'.tif',x,z,bands,name=='SCL')
+        rgb=get('TCI',[1,2,3]).transpose(1,2,0)
+        nir,red=get('B08')[0],get('B04')[0]
+        vegetation=(nir-red)/np.maximum(nir+red,1)
+        bad=binary_dilation(~np.isin(get('SCL')[0],[2,4,5,6,7]),iterations=2)
+        return rgb,vegetation,bad
+    rgb,green,mask=scene(6,'20240626')
+    summer,second,other_mask=scene(8,'20240825')
+    replace=mask & ~other_mask
+    rgb[replace],green[replace]=summer[replace],second[replace]
+    invalid=mask & other_mask
+    green[invalid]=.35
+    alpha=np.minimum.reduce([x-WEST,WEST+SIZE-x,z-NORTH,NORTH+SIZE-z]).clip(0,80)/80
+    atlas=np.dstack([rgb,255*alpha*(~invalid)]).round().astype('uint8')
+    folder=ROOT/'public/maps/vitebsk'
+    Image.fromarray(atlas).save(folder/'route-satellite.webp',quality=94)
+    Image.fromarray((green.clip(0,1)*255).astype('uint8')).save(folder/'route-vegetation.png')
+    print('Replaced / masked image samples:',int(replace.sum()),int(invalid.sum()))
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('dem');args=parser.parse_args()
+    parser.add_argument('dem');parser.add_argument('--satellite',action='store_true');args=parser.parse_args()
     elevation(args.dem)
+    if args.satellite: satellite()

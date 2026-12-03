@@ -1,3 +1,4 @@
+import { routeBounds } from './routeTerrain.ts'
 import type { Rings, Road, XZ } from './osm'
 
 interface StreetLine {
@@ -193,6 +194,7 @@ function drawMap(
   current: Road | undefined,
   expanded: boolean,
   selection?: MapPoint,
+  satellite?: HTMLImageElement,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight
@@ -231,6 +233,12 @@ function drawMap(
     }
   }
   polygons(index.boundary, '#304640', expanded ? '#647a62' : undefined)
+  if(satellite?.naturalWidth) {
+    const {west,north,size}=routeBounds
+    ctx.globalAlpha=expanded ? 0.84 : 0.52
+    ctx.drawImage(satellite,west,north,size,size)
+    ctx.globalAlpha=1
+  }
   polygons(index.water ?? [], '#356879')
   const groups: StreetLine[][] = [[], [], [], [], []]
   const labels: Label[] = []
@@ -446,8 +454,11 @@ export function createNavigation(
   card.querySelector<HTMLElement>('.nav-heading')!.hidden = false
   openButton.hidden = false
 
+  const satellite=new Image()
+  satellite.onload=()=>{if(lastMini)mini();requestAtlas()}
+  satellite.src='./maps/vitebsk/route-satellite.webp'
   function mini() {
-    drawMap(mapCanvas, { x: pose.x, z: pose.z, scale: 0.49 }, index, pose, roads, current, false)
+    drawMap(mapCanvas, { x: pose.x, z: pose.z, scale: 0.49 }, index, pose, roads, current, false, undefined, satellite)
     lastMini = { ...pose }
   }
   function fitScale() {
@@ -466,7 +477,7 @@ export function createNavigation(
     // unnamed drives from the currently loaded, more detailed road tiles too.
     const lines =
       overview.scale > 0.12 ? [...index.streets, ...roads.filter((r) => !r.name)] : index.streets
-    drawMap(atlas, overview, index, pose, lines, current, true, selection)
+    drawMap(atlas, overview, index, pose, lines, current, true, selection, satellite)
     const meters = 60 / overview.scale
     const magnitude = 10 ** Math.floor(Math.log10(meters)),
       norm = meters / magnitude

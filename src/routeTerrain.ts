@@ -2,6 +2,7 @@ import grid from './data/route-height.json' with { type: 'json' }
 
 const { x: west, z: north, count, step, cm } = grid
 const east = west+(count-1)*step, south = north+(count-1)*step
+export const routeBounds = {west,north,size:east-west}
 export const routeDatum = grid.datum
 export function groundHeight(x:number,z:number) {
   if(x<=west || z<=north || x>=east || z>=south) return 0

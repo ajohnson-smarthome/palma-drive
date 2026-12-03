@@ -1,4 +1,4 @@
-import { groundHeight, projectGround } from './routeTerrain'
+import { groundHeight, projectGround, routeBounds } from './routeTerrain'
 import * as THREE from 'three'
 import { addTreeCrowns } from './trees'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -82,6 +82,7 @@ class Triangles {
     mesh.castShadow = cast
     mesh.receiveShadow = true
     scene.add(mesh)
+    return material
   }
 }
 
@@ -611,6 +612,24 @@ function curbGeometry(district: District, mesh: Triangles) {
         })
 }
 
+function mixSatelliteVegetation(material:THREE.MeshStandardMaterial,cover:THREE.Texture) {
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.landCover={value:cover}
+    shader.uniforms.coverExtent={value:new THREE.Vector3(routeBounds.west,routeBounds.north,routeBounds.size)}
+    shader.vertexShader='uniform vec3 coverExtent; varying vec2 coverUv;\n'+shader.vertexShader
+    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ncoverUv=(position.xz-coverExtent.xy)/coverExtent.z;')
+    shader.fragmentShader='uniform sampler2D landCover; varying vec2 coverUv;\n'+shader.fragmentShader
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float edge=min(min(coverUv.x,coverUv.y),min(1.0-coverUv.x,1.0-coverUv.y));
+      float leaf=smoothstep(.12,.74,texture2D(landCover,vec2(coverUv.x,1.0-coverUv.y)).r);
+      vec3 tint=mix(vec3(1.19,.88,.68),vec3(.60,1.18,.67),leaf);
+      diffuseColor.rgb*=mix(vec3(1.),tint,smoothstep(0.,.04,edge));
+    `)
+  }
+}
+
 export function cityMaterials() {
   return {
     grain: grainTexture(),
@@ -621,6 +640,7 @@ export function cityMaterials() {
       ]),
     ),
     trees: surfaceTexture('trees'),
+    vegetation: new THREE.TextureLoader().load('./maps/vitebsk/route-vegetation.png'),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
     panel: surfaceTexture('facade-panel'),
     brick: surfaceTexture('facade-brick'),
@@ -684,7 +704,8 @@ export function buildTile(
           : key === 'water'
             ? { roughness: 0.17, metalness: 0.32 }
             : {}
-      ground.finish(scene, textures.surfaces.get(key), false, options)
+      const material = ground.finish(scene, textures.surfaces.get(key), false, options)
+      if (key==='lawn' && material) mixSatelliteVegetation(material,textures.vegetation)
     }
     curbGeometry(district, curbs)
     curbs.finish(scene, textures.grain)
