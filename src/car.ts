@@ -485,24 +485,43 @@ export function createSedan() {
       depthWrite: false,
     }),
   )
+  const worldUp = new THREE.Vector3(0, 1, 0),
+    shadowNormal = new THREE.Vector3(),
+    shadowTilt = new THREE.Quaternion()
   contact.rotation.order = 'YXZ'
   contact.rotation.x = -Math.PI / 2
   return {
     root,
     finishes: [paint, smoked, metal],
     contact,
-    groundShadow(height=0, sample?: (x:number,z:number)=>number) {
-      const {x,z}=root.position
-      contact.position.set(x,height+0.033,z)
-      contact.rotation.set(-Math.PI/2,0,0,'YXZ')
-      const yaw=Math.atan2(2*(root.quaternion.w*root.quaternion.y+root.quaternion.x*root.quaternion.z),
-        1-2*(root.quaternion.y**2+root.quaternion.x**2))
-      contact.rotation.y=yaw
-      if(sample){
-        const normal=new THREE.Vector3((sample(x-1,z)-sample(x+1,z))/2,1,(sample(x,z-1)-sample(x,z+1))/2).normalize()
-        contact.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal))
+    groundShadow(height = 0, sample?: (x: number, z: number) => number) {
+      const { x, z } = root.position
+      contact.position.set(x, height + 0.033, z)
+      contact.rotation.set(-Math.PI / 2, 0, 0, 'YXZ')
+      const yaw = Math.atan2(
+        2 *
+          (root.quaternion.w * root.quaternion.y +
+            root.quaternion.x * root.quaternion.z),
+        1 - 2 * (root.quaternion.y ** 2 + root.quaternion.x ** 2),
+      )
+      contact.rotation.y = yaw
+      if (sample) {
+        shadowNormal
+          .set(
+            (sample(x - 1, z) - sample(x + 1, z)) / 2,
+            1,
+            (sample(x, z - 1) - sample(x, z + 1)) / 2,
+          )
+          .normalize()
+        contact.quaternion.premultiply(
+          shadowTilt.setFromUnitVectors(worldUp, shadowNormal),
+        )
       }
-      contact.material.opacity=THREE.MathUtils.clamp(1.55+height-root.position.y,0,1)
+      contact.material.opacity = THREE.MathUtils.clamp(
+        1.55 + height - root.position.y,
+        0,
+        1,
+      )
     },
     sync(car: Vehicle) {
       root.position.copy(car.body.translation())

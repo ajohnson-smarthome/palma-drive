@@ -266,6 +266,7 @@ async function start() {
       const traveled = Math.hypot(
         position.x - oldPosition.x,
         position.z - oldPosition.z,
+        city ? groundHeight(position.x,position.z)-groundHeight(oldPosition.x,oldPosition.z) : 0,
       )
       tripMeters += traveled
       speedKmh = (traveled / STEP) * 3.6

@@ -1,5 +1,16 @@
-import { addRouteFacade, routeStyle, facadeColors, shopTexture } from './routeArchitecture'
-import { groundHeight, projectGround, routeBounds, sharedFoundations } from './routeTerrain'
+import { clearForVergeTree } from './routeTransit'
+import {
+  addRouteFacade,
+  routeStyle,
+  facadeColors,
+  shopTexture,
+} from './routeArchitecture'
+import {
+  groundHeight,
+  projectGround,
+  routeBounds,
+  sharedFoundations,
+} from './routeTerrain'
 import * as THREE from 'three'
 import { addTreeCrowns } from './trees'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -54,8 +65,22 @@ class Triangles {
       ...(tex ?? [a[0] / 6, a[2] / 6, b[0] / 6, b[2] / 6, c[0] / 6, c[2] / 6]),
     )
   }
-  ground(a:number[], b:number[], c:number[], color:THREE.Color, meters=6) {
-    projectGround(a,b,c,(p,q,r)=>this.triangle(p,q,r,color,[p,q,r].flatMap(v=>[v[0]/meters,v[2]/meters])))
+  ground(
+    a: number[],
+    b: number[],
+    c: number[],
+    color: THREE.Color,
+    meters = 6,
+  ) {
+    projectGround(a, b, c, (p, q, r) =>
+      this.triangle(
+        p,
+        q,
+        r,
+        color,
+        [p, q, r].flatMap((v) => [v[0] / meters, v[2] / meters]),
+      ),
+    )
   }
   finish(
     scene: THREE.Object3D,
@@ -115,13 +140,13 @@ function grainTexture() {
   return canvasTexture(c)
 }
 
-function foundation(b:Building) {
-  const anchor=sharedFoundations[b.id]
-  if(anchor)return groundHeight(anchor[0],anchor[1])
-  const ring=b.rings[0]
-  const x=ring.reduce((sum,p)=>sum+p[0],0)/ring.length
-  const z=ring.reduce((sum,p)=>sum+p[1],0)/ring.length
-  return groundHeight(x,z)
+function foundation(b: Building) {
+  const anchor = sharedFoundations[b.id]
+  if (anchor) return groundHeight(anchor[0], anchor[1])
+  const ring = b.rings[0]
+  const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length
+  const z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length
+  return groundHeight(x, z)
 }
 
 function buildingGeometry(
@@ -140,13 +165,19 @@ function buildingGeometry(
       ? ['#c2b8a3', '#adafa3', '#bdac9b']
       : ['#ead7b7', '#dcc4a9', '#c7c4ae', '#e2c9ae', '#d4b5a5', '#ddd8ca']
   const style = routeStyle(b.id)
-  const wall = new THREE.Color(style ? facadeColors[style] : palette[b.id % palette.length])
+  const wall = new THREE.Color(
+    style ? facadeColors[style] : palette[b.id % palette.length],
+  )
   const roof = new THREE.Color(
     ['#898883', '#8f918d', '#9e9990', '#807c79'][b.id % 4],
   )
-  const datum=foundation(b)
-  const lower=points.map(([x,z])=>[x,base>0 ? base+datum : Math.min(datum,groundHeight(x,z))-0.16,z]),
-    upper=points.map(([x,z])=>[x,top+datum,z])
+  const datum = foundation(b)
+  const lower = points.map(([x, z]) => [
+      x,
+      base > 0 ? base + datum : Math.min(datum, groundHeight(x, z)) - 0.16,
+      z,
+    ]),
+    upper = points.map(([x, z]) => [x, top + datum, z])
   const indices: number[] = []
   for (const [a, d, c] of faces) {
     roofs.triangle(upper[a], upper[c], upper[d], roof)
@@ -242,7 +273,8 @@ function buildingGeometry(
       }
       // Cantilevered balconies break up the long elevations of apartment blocks.
       if (
-        (!style || b.id===575446720) && ringNumber === 0 &&
+        (!style || b.id === 575446720) &&
+        ringNumber === 0 &&
         base === 0 &&
         floors >= 4 &&
         bays >= 4 &&
@@ -460,7 +492,7 @@ function addStreetFurniture(
     d: number,
     yaw = 0,
   ) {
-    dummy.position.set(x, y + groundHeight(x,z), z)
+    dummy.position.set(x, y + groundHeight(x, z), z)
     dummy.scale.set(w, h, d)
     dummy.rotation.set(0, yaw, 0)
     dummy.updateMatrix()
@@ -474,7 +506,11 @@ function addStreetFurniture(
     // Preserve the sequence used for the imported trunk colliders.
     for (let i = 0; i < 4; i++) rng()
     world.createCollider(
-      RAPIER.ColliderDesc.cylinder(h * 0.3, 0.16).setTranslation(x, h * 0.3 + groundHeight(x,z), z),
+      RAPIER.ColliderDesc.cylinder(h * 0.3, 0.16).setTranslation(
+        x,
+        h * 0.3 + groundHeight(x, z),
+        z,
+      ),
       body,
     )
   }
@@ -526,7 +562,11 @@ function addStreetFurniture(
         instance('box', '#dedfce', fx, h - 0.103, fz, 0.25, 0.04, 0.51, -angle)
       }
       world.createCollider(
-        RAPIER.ColliderDesc.cylinder(h / 2, 0.09).setTranslation(px, h / 2 + groundHeight(px,pz), pz),
+        RAPIER.ColliderDesc.cylinder(h / 2, 0.09).setTranslation(
+          px,
+          h / 2 + groundHeight(px, pz),
+          pz,
+        ),
         body,
       )
     }
@@ -600,21 +640,38 @@ function curbGeometry(district: District, mesh: Triangles) {
         })
 }
 
-function mixSatelliteVegetation(material:THREE.MeshStandardMaterial,cover:THREE.Texture) {
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.landCover={value:cover}
-    shader.uniforms.coverExtent={value:new THREE.Vector3(routeBounds.west,routeBounds.north,routeBounds.size)}
-    shader.vertexShader='uniform vec3 coverExtent; varying vec2 coverUv;\n'+shader.vertexShader
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\ncoverUv=(position.xz-coverExtent.xy)/coverExtent.z;')
-    shader.fragmentShader='uniform sampler2D landCover; varying vec2 coverUv;\n'+shader.fragmentShader
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+function mixSatelliteVegetation(
+  material: THREE.MeshStandardMaterial,
+  cover: THREE.Texture,
+) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.landCover = { value: cover }
+    shader.uniforms.coverExtent = {
+      value: new THREE.Vector3(
+        routeBounds.west,
+        routeBounds.north,
+        routeBounds.size,
+      ),
+    }
+    shader.vertexShader =
+      'uniform vec3 coverExtent; varying vec2 coverUv;\n' + shader.vertexShader
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ncoverUv=(position.xz-coverExtent.xy)/coverExtent.z;',
+    )
+    shader.fragmentShader =
+      'uniform sampler2D landCover; varying vec2 coverUv;\n' +
+      shader.fragmentShader
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
       #include <map_fragment>
       float edge=min(min(coverUv.x,coverUv.y),min(1.0-coverUv.x,1.0-coverUv.y));
       float leaf=smoothstep(.12,.74,texture2D(landCover,vec2(coverUv.x,1.0-coverUv.y)).r);
       vec3 tint=mix(vec3(1.19,.88,.68),vec3(.60,1.18,.67),leaf);
       diffuseColor.rgb*=mix(vec3(1.),tint,smoothstep(0.,.04,edge));
-    `)
+    `,
+    )
   }
 }
 
@@ -629,7 +686,9 @@ export function cityMaterials() {
     ),
     shop: shopTexture(),
     trees: surfaceTexture('trees'),
-    vegetation: new THREE.TextureLoader().load('./maps/vitebsk/route-vegetation.png'),
+    vegetation: new THREE.TextureLoader().load(
+      './maps/vitebsk/route-vegetation.png',
+    ),
     asphaltNormal: surfaceTexture('asphalt-normal', true),
     panel: surfaceTexture('facade-panel'),
     brick: surfaceTexture('facade-brick'),
@@ -661,7 +720,8 @@ export function buildTile(
     addressTexture?.dispose()
   }
   try {
-    const shop = new Triangles(),curbs = new Triangles(),
+    const shop = new Triangles(),
+      curbs = new Triangles(),
       paint = new Triangles(),
       roof = new Triangles()
     const walls = {
@@ -679,7 +739,7 @@ export function buildTile(
         const points = polygon.flat().map(([x, z]) => [x, 0, z])
         for (const [a, b, c] of triangulate(polygon)) {
           const vertices = [points[a], points[c], points[b]]
-          ground.ground(vertices[0],vertices[1],vertices[2],color,meters)
+          ground.ground(vertices[0], vertices[1], vertices[2], color, meters)
         }
       }
     }
@@ -693,8 +753,14 @@ export function buildTile(
           : key === 'water'
             ? { roughness: 0.17, metalness: 0.32 }
             : {}
-      const material = ground.finish(scene, textures.surfaces.get(key), false, options)
-      if (key==='lawn' && material) mixSatelliteVegetation(material,textures.vegetation)
+      const material = ground.finish(
+        scene,
+        textures.surfaces.get(key),
+        false,
+        options,
+      )
+      if (key === 'lawn' && material)
+        mixSatelliteVegetation(material, textures.vegetation)
     }
     curbGeometry(district, curbs)
     curbs.finish(scene, textures.grain)
@@ -713,14 +779,28 @@ export function buildTile(
       paint.ground(c, e, f, marking)
     }
     // Conform the whole stripe to the road plane, including stripes across a terrain-cell seam.
-    const stripeColor=new THREE.Color('#e2dcca')
-    for(const marker of district.markers){
-      if(marker.type!=='crossing')continue
-      const [x,z]=marker.p, dx=Math.cos(marker.angle), dz=Math.sin(marker.angle)
-      const point=(along:number,across:number)=>[x+dx*along-dz*across,.024,z+dz*along+dx*across]
-      for(let off=-marker.width/2+.55;off<=marker.width/2-.25;off+=.94){
-        const a=point(-1.425,off-.22),b=point(1.425,off-.22),c=point(1.425,off+.22),d=point(-1.425,off+.22)
-        paint.ground(a,c,b,stripeColor);paint.ground(a,d,c,stripeColor)
+    const stripeColor = new THREE.Color('#e2dcca')
+    for (const marker of district.markers) {
+      if (marker.type !== 'crossing') continue
+      const [x, z] = marker.p,
+        dx = Math.cos(marker.angle),
+        dz = Math.sin(marker.angle)
+      const point = (along: number, across: number) => [
+        x + dx * along - dz * across,
+        0.024,
+        z + dz * along + dx * across,
+      ]
+      for (
+        let off = -marker.width / 2 + 0.55;
+        off <= marker.width / 2 - 0.25;
+        off += 0.94
+      ) {
+        const a = point(-1.425, off - 0.22),
+          b = point(1.425, off - 0.22),
+          c = point(1.425, off + 0.22),
+          d = point(-1.425, off + 0.22)
+        paint.ground(a, c, b, stripeColor)
+        paint.ground(a, d, c, stripeColor)
       }
     }
     paint.finish(scene, textures.grain)
@@ -729,19 +809,31 @@ export function buildTile(
         b.kind === 'garage' || b.kind === 'garages' || b.kind === 'industrial'
       buildingGeometry(
         b,
-        utility ? walls.utility : !routeStyle(b.id) && b.id % 3 === 0 ? walls.brick : walls.panel,
+        utility
+          ? walls.utility
+          : !routeStyle(b.id) && b.id % 3 === 0
+            ? walls.brick
+            : walls.panel,
         roof,
         world,
         body,
       )
     }
-    for(const b of district.buildings) if(routeStyle(b.id)) addRouteFacade(b,foundation(b),roof,shop)
-    shop.finish(scene,textures.shop,true)
+    for (const b of district.buildings)
+      if (routeStyle(b.id)) addRouteFacade(b, foundation(b), roof, shop)
+    shop.finish(scene, textures.shop, true)
     roof.finish(scene, undefined, true)
     for (const key of ['panel', 'brick', 'utility'] as const)
       walls[key].finish(scene, textures[key], true)
     addressTexture = addEntrancesAndNumbers(scene, district)
-    addTreeCrowns(scene, [...district.trees, ...vergeTrees], textures.trees)
+    addTreeCrowns(
+      scene,
+      [
+        ...district.trees,
+        ...vergeTrees.filter(([x, z]) => clearForVergeTree(x, z)),
+      ],
+      textures.trees,
+    )
     addStreetFurniture(scene, world, district, body, tileSize)
     return { group: scene, dispose }
   } catch (error) {

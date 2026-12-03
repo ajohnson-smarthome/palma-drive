@@ -1,3 +1,4 @@
+import transit from './data/route-transit.json' with {type:'json'}
 import { routeBounds } from './routeTerrain.ts'
 import type { Rings, Road, XZ } from './osm'
 
@@ -315,6 +316,12 @@ function drawMap(
       y = (place.point[1] - top) * scale
     if (x > 0 && x < width && y > 0 && y < height)
       labels.push({ name: place.name, x, y, angle: 0, importance: expanded ? 88 : 32, place: true })
+  }
+  if(expanded && scale>=0.65) for(const stop of transit.stops){
+    const x=(stop.x-left)*scale,y=(stop.z-top)*scale
+    if(x<3||y<3||x>width-3||y>height-3)continue
+    ctx.fillStyle='#477ba3';ctx.fillRect(x-3,y-3,6,6)
+    labels.push({name:stop.name,x,y,angle:0,importance:110,place:true})
   }
   const occupied: Bounds[] = [{ left: carX - 9, right: carX + 9, top: carY - 10, bottom: carY + 10 }]
   if (!expanded)

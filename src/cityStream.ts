@@ -1,3 +1,4 @@
+import { addRouteTransit } from './routeTransit'
 import { terrainMesh } from './routeTerrain'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -84,8 +85,13 @@ export class CityStream {
         .setTranslation(center.x, -0.5, center.y)
         .setFriction(0.85),
     )
-    const terrain=terrainMesh()
-    world.createCollider(RAPIER.ColliderDesc.trimesh(terrain.positions,terrain.indices).setFriction(0.85))
+    const terrain = terrainMesh()
+    world.createCollider(
+      RAPIER.ColliderDesc.trimesh(
+        terrain.positions,
+        terrain.indices,
+      ).setFriction(0.85),
+    )
     const horizon = new THREE.Mesh(
       new THREE.PlaneGeometry(size.x + 2200, size.y + 2200),
       new THREE.MeshStandardMaterial({ color: '#9faa8b', roughness: 1 }),
@@ -93,6 +99,7 @@ export class CityStream {
     horizon.rotation.x = -Math.PI / 2
     horizon.position.set(center.x, -0.1, center.y)
     scene.add(horizon)
+    addRouteTransit(scene, world, this.materials.surfaces.get('gravel')!)
   }
   private async load(key: string) {
     const data = await readTile(key)
