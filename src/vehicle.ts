@@ -1,6 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 
 export const STEP = 1 / 60
+export const TOP_SPEED_KMH = 300
+const TOP_SPEED_MPS = TOP_SPEED_KMH / 3.6
 export const WHEEL_RADIUS = 0.355
 export const MOUNT_Y = 0.16
 export const WHEELS = [
@@ -107,12 +109,17 @@ export class Vehicle {
     this.rearGrip +=
       ((input.handbrake ? 0.105 : 1) - this.rearGrip) *
       (input.handbrake ? 0.32 : 0.065)
-    const reverseRequested = demand < 0
-    const speedRatio = Math.abs(speed) / (reverseRequested ? 10 : 70)
-    const driveForce = reverseRequested
-      ? 5700 * Math.max(0, 1 - speedRatio)
-      : 13500 * Math.max(0, 1 - speedRatio * speedRatio)
-    const thrust = opposing ? 0 : demand * driveForce
+    let thrust = 0
+    if (!opposing && demand > 0) {
+      const velocity = this.body.linvel()
+      const roadSpeed = Math.hypot(velocity.x, velocity.y, velocity.z)
+      const engineForce = 20000 - 5000 * (roadSpeed / TOP_SPEED_MPS) ** 2
+      // Limit the wheel impulse to the speed the car can still gain this step.
+      const forceToLimit = this.body.mass() * (TOP_SPEED_MPS - roadSpeed) / STEP
+      thrust = Math.max(0, Math.min(engineForce, forceToLimit))
+    } else if (!opposing && demand < 0) {
+      thrust = -5700 * Math.max(0, 1 - Math.abs(speed) / 10)
+    }
     this.braking = opposing || input.handbrake || (input.gas && input.brake)
     this.reversing = speed < -0.55
     const serviceBrake = opposing || (input.gas && input.brake) ? 68 : 0

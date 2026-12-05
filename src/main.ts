@@ -1,7 +1,7 @@
 import { groundHeight } from './routeTerrain'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { Vehicle, STEP } from './vehicle'
+import { Vehicle, STEP, TOP_SPEED_KMH } from './vehicle'
 import { DriveClock } from './driveClock'
 import { createCity, spawn as coastalSpawn, streetName } from './city'
 import { initialPosition, containsPoint, vitebskStart } from './osm'
@@ -322,7 +322,7 @@ async function start() {
             : car.braking
               ? 'Торможение'
               : 'Движение'
-      ticks.style.setProperty('--fill', Math.min(100, 4 + (speed / 170) * 96) + '%')
+      ticks.style.setProperty('--fill', Math.min(100, 4 + (speed / TOP_SPEED_KMH) * 96) + '%')
       if (navigation && city)
         navigation.update(
           pos.x,

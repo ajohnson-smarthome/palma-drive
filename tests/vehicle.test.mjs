@@ -13,7 +13,7 @@ function fixture(t, position = { x: 0, y: 0.8, z: 0 }) {
   t.after(() => world.free())
   world.timestep = STEP
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(500, 1, 500).setTranslation(0, -1, 0),
+    RAPIER.ColliderDesc.cuboid(500, 1, 4000).setTranslation(0, -1, 0),
   )
   const car = new Vehicle(world, position)
   function drive(frames, input = {}) {
@@ -43,12 +43,22 @@ test('positive gas travels nose first, then brakes before reversing', (t) => {
   assert.equal(car.body.translation().z, 0)
 })
 
-test('full throttle reaches 100 km/h in four seconds and passes 160 on the straight', (t) => {
+test('full throttle reaches 100 km/h within three seconds from rest', (t) => {
   const { car, drive } = fixture(t)
-  drive(4 / STEP, { gas: true })
+  drive(3 / STEP, { gas: true })
   assert.ok(car.forwardSpeed() * 3.6 >= 100)
-  drive(7 / STEP, { gas: true })
-  assert.ok(car.forwardSpeed() * 3.6 >= 160)
+})
+
+test('on a long straight full throttle reaches and holds 300 km/h by distance travelled', (t) => {
+  const { car, drive } = fixture(t)
+  for (let second = 1; second <= 35; second++) {
+    const start = car.body.translation()
+    drive(1 / STEP, { gas: true })
+    const end = car.body.translation()
+    const kmh = Math.hypot(end.x - start.x, end.z - start.z) * 3.6
+    assert.ok(kmh < 300.5, `exceeded the limit at ${kmh} km/h`)
+    if (second >= 25) assert.equal(Math.round(kmh), 300)
+  }
 })
 
 test('right steer changes heading and the rear steps out with the handbrake', (t) => {
